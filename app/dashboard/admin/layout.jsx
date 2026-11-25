@@ -13,6 +13,8 @@ import {
   Contact,
   Building2,
   Ruler,
+  Truck,
+  Receipt,
 } from "lucide-react";
 
 const navigation = [
@@ -21,6 +23,8 @@ const navigation = [
   { name: "Sales Orders", href: "/dashboard/admin/production", icon: Factory, group: "Operations" },
   { name: "Inventory", href: "/dashboard/admin/inventory", icon: Warehouse, group: "Operations" },
   { name: "Materials", href: "/dashboard/admin/materials", icon: Package, group: "Operations" },
+  { name: "Deliveries", href: "/dashboard/admin/deliveries", icon: Truck, group: "Operations" },
+  { name: "Invoices", href: "/dashboard/admin/invoices", icon: Receipt, group: "Business" },
 
   { name: "Customers", href: "/dashboard/admin/customers", icon: Contact, group: "Business" },
   { name: "Suppliers", href: "/dashboard/admin/suppliers", icon: Building2, group: "Business" },

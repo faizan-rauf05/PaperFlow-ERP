@@ -45,6 +45,10 @@ model User {
   pickedOrderLineMaterials OrderLineMaterial[]     @relation("OrderLineMaterialPickedBy")
   stockReceipts            StockReceipt[]          @relation("StockReceiptReceivedBy")
   completedTransferTasks   StockTransferTask[]     @relation("TransferTaskCompletedBy")
+  createdDeliveryNotes     DeliveryNote[]          @relation("DeliveryNoteCreatedBy")
+  deliveredDeliveryNotes   DeliveryNote[]          @relation("DeliveryNoteDeliveredBy")
+  createdInvoices          Invoice[]               @relation("InvoiceCreatedBy")
+  recordedPayments         Payment[]               @relation("PaymentRecordedBy")
 }
 
 model PasswordResetToken {
@@ -297,6 +301,7 @@ model Customer {
   updatedAt DateTime          @updatedAt
   orders    ProductionOrder[]
   cliches   Cliche[]
+  invoices  Invoice[]
 
   @@index([name])
 }
@@ -413,6 +418,8 @@ model ProductionOrder {
   quoteApprovals   CustomerQuoteApproval[]
   transferTasks    StockTransferTask[]
   addedCliches     Cliche[]                @relation("ClicheOriginOrder")
+  deliveryNotes    DeliveryNote[]
+  invoices         Invoice[]
 
   @@index([status])
   @@index([customerId])
@@ -453,6 +460,8 @@ model OrderLine {
   updatedAt          DateTime            @updatedAt
   stages             ProductionStage[]
   suggestedMaterials OrderLineMaterial[]
+  deliveryLines      DeliveryNoteLine[]
+  invoiceLines       InvoiceLine[]
 
   @@unique([orderId, lineNo])
   @@index([orderId])
@@ -756,6 +765,9 @@ enum NotificationType {
   STAGE_READY
   MACHINE_DOWNTIME
   LOW_STOCK
+  DELIVERY_READY_TO_INVOICE
+  INVOICE_ISSUED
+  PAYMENT_RECORDED
   GENERIC
 }
 
@@ -789,4 +801,154 @@ model Supplier {
   createdAt     DateTime   @default(now())
   updatedAt     DateTime   @updatedAt
   materials     Material[]
+}
+
+// ─── Delivery → Invoice → Payment ─────────────────────────────────────────
+
+enum DeliveryNoteStatus {
+  PENDING // created and printable, out for delivery
+  DELIVERED
+  CANCELLED
+}
+
+/// One trip to the customer. An order can have several (partial deliveries).
+/// Carries no prices — the invoice prices it.
+model DeliveryNote {
+  id             String             @id @default(cuid())
+  deliveryNo     String             @unique
+  orderId        String
+  order          ProductionOrder    @relation(fields: [orderId], references: [id])
+  status         DeliveryNoteStatus @default(PENDING)
+  driverName     String?
+  vehicleNo      String?
+  notes          String?
+  createdById    String?
+  createdBy      User?              @relation("DeliveryNoteCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  createdAt      DateTime           @default(now())
+  updatedAt      DateTime           @updatedAt
+  deliveredAt    DateTime?
+  receivedByName String?
+  /// Photos of the signed copy.
+  proofUrls      Json?
+  deliveredById  String?
+  deliveredBy    User?              @relation("DeliveryNoteDeliveredBy", fields: [deliveredById], references: [id], onDelete: SetNull)
+  cancelledAt    DateTime?
+  cancelReason   String?
+  /// True while an ISSUED invoice exists for this note: set and cleared with
+  /// conditional updates so a note can never carry two live invoices.
+  invoiced       Boolean            @default(false)
+  lines          DeliveryNoteLine[]
+  invoices       Invoice[]
+
+  @@index([orderId])
+  @@index([status, invoiced])
+}
+
+model DeliveryNoteLine {
+  id             String       @id @default(cuid())
+  deliveryNoteId String
+  deliveryNote   DeliveryNote @relation(fields: [deliveryNoteId], references: [id], onDelete: Cascade)
+  orderLineId    String
+  orderLine      OrderLine    @relation(fields: [orderLineId], references: [id])
+  bags           Decimal      @db.Decimal(14, 4)
+  cartons        Int?
+
+  @@unique([deliveryNoteId, orderLineId])
+  @@index([orderLineId])
+}
+
+enum InvoiceStatus {
+  ISSUED
+  CANCELLED
+}
+
+enum InvoicePaymentStatus {
+  UNPAID
+  PARTLY_PAID
+  PAID
+}
+
+enum InvoiceLineKind {
+  BAGS
+  CLICHE
+  ADJUSTMENT
+}
+
+/// Customer invoice for one delivered note. Lines and totals are a snapshot
+/// taken at issue; amountPaid/paymentStatus move with each payment.
+model Invoice {
+  id             String               @id @default(cuid())
+  invoiceNo      String               @unique
+  deliveryNoteId String
+  deliveryNote   DeliveryNote         @relation(fields: [deliveryNoteId], references: [id])
+  orderId        String
+  order          ProductionOrder      @relation(fields: [orderId], references: [id])
+  customerId     String
+  customer       Customer             @relation(fields: [customerId], references: [id])
+  status         InvoiceStatus        @default(ISSUED)
+  paymentStatus  InvoicePaymentStatus @default(UNPAID)
+  issueDate      DateTime             @default(now())
+  /// Paid on delivery: the delivery note's delivery date.
+  dueDate        DateTime
+  subtotal       Decimal              @db.Decimal(14, 3)
+  total          Decimal              @db.Decimal(14, 3)
+  amountPaid     Decimal              @default(0) @db.Decimal(14, 3)
+  notes          String?
+  createdById    String?
+  createdBy      User?                @relation("InvoiceCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  createdAt      DateTime             @default(now())
+  updatedAt      DateTime             @updatedAt
+  cancelledAt    DateTime?
+  cancelReason   String?
+  lines          InvoiceLine[]
+  payments       Payment[]
+
+  @@index([deliveryNoteId])
+  @@index([orderId])
+  @@index([customerId])
+  @@index([status, paymentStatus])
+  @@index([dueDate])
+}
+
+model InvoiceLine {
+  id          String          @id @default(cuid())
+  invoiceId   String
+  invoice     Invoice         @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  lineNo      Int
+  kind        InvoiceLineKind
+  orderLineId String?
+  orderLine   OrderLine?      @relation(fields: [orderLineId], references: [id], onDelete: SetNull)
+  description String
+  quantity    Decimal         @db.Decimal(14, 4)
+  unitPrice   Decimal         @db.Decimal(14, 4)
+  amount      Decimal         @db.Decimal(14, 3)
+
+  @@unique([invoiceId, lineNo])
+  @@index([orderLineId])
+}
+
+enum PaymentMethod {
+  CASH
+  CHEQUE
+  BANK_TRANSFER
+  KNET
+}
+
+model Payment {
+  id           String        @id @default(cuid())
+  invoiceId    String
+  invoice      Invoice       @relation(fields: [invoiceId], references: [id])
+  amount       Decimal       @db.Decimal(14, 3)
+  method       PaymentMethod
+  paidAt       DateTime
+  /// Cheque number, transfer reference, K-Net receipt…
+  reference    String?
+  notes        String?
+  proofUrls    Json?
+  recordedById String?
+  recordedBy   User?         @relation("PaymentRecordedBy", fields: [recordedById], references: [id], onDelete: SetNull)
+  createdAt    DateTime      @default(now())
+
+  @@index([invoiceId])
+  @@index([paidAt])
 }

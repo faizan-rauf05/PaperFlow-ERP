@@ -8,6 +8,24 @@ Last updated: 2026-09-30
 
 ## Done so far
 
+### Delivery → Invoice → Payment (2026-11-13) — see `docs/DELIVERY_BILLING_DESIGN.md`
+- Migration `20261113120000_delivery_invoice_payment` (applied): `DeliveryNote`/`DeliveryNoteLine`, `Invoice`/`InvoiceLine`, `Payment`. Additive only; stages, inventory and order statuses untouched.
+- **Delivery notes** (`DN-YYYY-NNNN`, `lib/services/delivery.service.js`): partial deliveries; a line is deliverable once Packing is done, up to QC-passed bags minus earlier notes (order row locked while creating). Out for delivery → Delivered (date, receiver, signed-copy photos) or Cancelled (reason, only if not invoiced). PDF without prices.
+- **Invoices** (`INV-YYYY-NNNN`, `lib/services/invoice.service.js`): one per delivered note; delivered bags × unit price, purchased cliché on the first invoice for its line, revised approved price shared as a "Price adjustment". Snapshot lines; due on the delivery date. Cancel only without payments (note can be re-invoiced). PDF rendered on request.
+- **Payments**: partial, Cash/Cheque/Bank transfer/K-Net, reference + proof photos, never above the balance (invoice row locked); delete for mistakes (audited).
+- **Roles**: notes — Warehouse/Manager/Admin; invoices + payments — Finance/Admin; Manager views invoices; Finance views notes; Sales sees their own orders' delivery/payment status in the order dialog (`OrderBillingSummary`). API prefixes added to `lib/roleAccess.js`; dead Finance prefixes removed.
+- **Screens**: `components/billing/*`, routed under each role's `/deliveries` and `/invoices`. Finance dashboard now real (`lib/services/finance-dashboard.service.js`), server-rendered, no polling.
+- Notifications: delivered → Finance/Admin; invoice issued / payment recorded → the order's sales rep.
+- Verified with a 25-check script against Neon (limits, concurrent notes/payments, amounts, cancel/re-issue, scoping); test data removed.
+
+### Admin dashboard on real data (2026-11-13)
+- `app/dashboard/admin/page.jsx` is now a Server Component: header renders at once, figures stream in behind a skeleton (`_components/`). **No polling**: data loads on open and on the Refresh button (`router.refresh()` in a transition).
+- All figures come from one call, `getAdminDashboard` in `lib/services/admin-dashboard.service.js`, with queries in parallel (~0.26 s warm on Neon).
+- "Today"/"this month" follow Kuwait time (`lib/business-time.js`).
+- Definitions (agreed): **Bags produced** = QC-passed bags at Quality Check, vs the same time yesterday. **Sales** = approved total of orders the customer confirmed this month (latest confirmation per order), vs the same span of last month. **Low stock** = factory glue below minimum only (other minimums wait for inventory phase 3). Profit and attendance cards removed (no data yet).
+- Also: print waste % and bag QC rejects today, orders awaiting approval / customer, and a "Needs Attention" list (overdue and due-in-3-days deliveries, machines down/under maintenance, proposals to approve, confirmed orders not yet sent to production). Recent activity reads the audit log, minus sign-ins.
+- `formatAuditMessage` now words order, quote, stage and stock actions with order numbers and stage names. Factory glue levels are fetched in parallel.
+
 ### Ink, bag weight, averaged paper cost, per-kg paper price (2026-09-30)
 - **Ink cost** is a fixed rate: full paper area (calculated height × calculated width) × 0.000739 **fils**/cm² (`INK_KWD_PER_CM2`), charged once whatever the color count, only on printed lines. Ink is still matched to stock and picked by the warehouse. The pick quantity uses `INK_G_PER_CM2` (0.00008 g/cm², a placeholder until the client confirms real usage).
 - **Paper cost** is the average of two methods: by length (meters × cost/m), and by weight (meters × roll width × GSM × cost/kg, where cost/kg = roll cost ÷ label weight). This guards against wrong supplier labels. `computePaperCost` in `lib/material-suggestion.js`.
