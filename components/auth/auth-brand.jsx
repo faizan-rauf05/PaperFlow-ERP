@@ -1,4 +1,4 @@
-import { Factory, Leaf } from "lucide-react";
+import { Leaf } from "lucide-react";
 
 export function AuthBrand({ title, subtitle }) {
   return (
@@ -8,8 +8,9 @@ export function AuthBrand({ title, subtitle }) {
           className="absolute inset-0 rounded-2xl bg-primary/30 blur-xl auth-logo-glow"
           aria-hidden
         />
-        <div className="relative flex h-12 w-12 items-center justify-center rounded-2xl bg-primary shadow-lg shadow-primary/35 ring-1 ring-white/25 sm:h-14 sm:w-14">
-          <Factory className="h-7 w-7 text-primary-foreground sm:h-8 sm:w-8" />
+        <div className="relative flex h-20 w-32 items-center justify-center rounded-2xl bg-white p-2 shadow-lg shadow-primary/25 ring-1 ring-black/5 sm:h-24 sm:w-36">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src="/logo.png" alt="ECO International" className="h-full w-full object-contain" />
         </div>
       </div>
       <div className="space-y-1">

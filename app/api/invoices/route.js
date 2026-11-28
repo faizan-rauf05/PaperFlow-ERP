@@ -3,9 +3,9 @@ import { BILLING_EDIT_ROLES, BILLING_VIEW_ROLES } from "@/lib/billing";
 import { issueInvoiceSchema } from "@/lib/validations/billing";
 import { issueInvoice, listInvoices } from "@/lib/services/invoice.service";
 
-const STATES = ["open", "overdue", "paid", "cancelled"];
+const STATES = ["open", "overdue", "paid", "void"];
 
-/** GET /api/invoices?state=open|overdue|paid|cancelled&orderId=&search= */
+/** GET /api/invoices?state=open|overdue|paid|void&orderId=&search= */
 export const GET = route(
   BILLING_VIEW_ROLES,
   async ({ request, scope }) => {
@@ -24,7 +24,7 @@ export const GET = route(
   "GET /api/invoices",
 );
 
-/** POST /api/invoices — issue the invoice for a delivered note (Finance/Admin). */
+/** POST /api/invoices — invoice a customer-approved order (Finance/Admin). */
 export const POST = route(
   BILLING_EDIT_ROLES,
   async ({ request, session }) => {

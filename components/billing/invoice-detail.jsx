@@ -40,11 +40,11 @@ import {
 } from "./shared";
 import { InvoiceLinesTable } from "./invoice-lines-table";
 
-/** One invoice with its payments. `canEdit`: may record/delete payments and cancel. */
-export function InvoiceDetail({ id, base, canEdit, deliveriesBase }) {
+/** One invoice with its payments. `canEdit`: may record/delete payments and void. */
+export function InvoiceDetail({ id, base, canEdit }) {
   const { data, error, loading, reload } = useApiData(`/invoices/${id}`);
   const [paying, setPaying] = useState(false);
-  const [cancelling, setCancelling] = useState(false);
+  const [voiding, setVoiding] = useState(false);
   const [removing, setRemoving] = useState(null);
   const invoice = data?.invoice;
 
@@ -82,8 +82,8 @@ export function InvoiceDetail({ id, base, canEdit, deliveriesBase }) {
               </Button>
             )}
             {canEdit && isIssued && invoice.payments.length === 0 && (
-              <Button variant="outline" size="sm" onClick={() => setCancelling(true)}>
-                <XCircle className="h-4 w-4" /> Cancel invoice
+              <Button variant="outline" size="sm" onClick={() => setVoiding(true)}>
+                <XCircle className="h-4 w-4" /> Void invoice
               </Button>
             )}
           </>
@@ -92,23 +92,17 @@ export function InvoiceDetail({ id, base, canEdit, deliveriesBase }) {
 
       <ErrorBanner message={error} />
 
-      <div className="grid gap-4 rounded-lg border bg-card p-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid gap-4 rounded-lg border bg-card p-4 sm:grid-cols-2 lg:grid-cols-3">
         <Detail label="Issued">
           {shortDate(invoice.issueDate)} {invoice.createdBy?.name && `· ${invoice.createdBy.name}`}
         </Detail>
-        <Detail label="Due">{shortDate(invoice.dueDate)} (on delivery)</Detail>
-        <Detail label="Delivery note">
-          {deliveriesBase ? (
-            <Link href={`${deliveriesBase}/deliveries/${invoice.deliveryNote.id}`} className="hover:underline">
-              {invoice.deliveryNote.deliveryNo}
-            </Link>
-          ) : (
-            invoice.deliveryNote.deliveryNo
-          )}{" "}
-          · received by {invoice.deliveryNote.receivedByName}
-        </Detail>
+        <Detail label="Due">{shortDate(invoice.dueDate)}</Detail>
         <Detail label="Sales rep">{invoice.order.salesRepUser?.name}</Detail>
-        {invoice.status === "CANCELLED" && <Detail label="Cancelled">{invoice.cancelReason}</Detail>}
+        {invoice.status === "VOID" && (
+          <Detail label="Voided">
+            {shortDate(invoice.voidedAt)} · {invoice.voidReason}
+          </Detail>
+        )}
         {invoice.notes && <Detail label="Notes">{invoice.notes}</Detail>}
       </div>
 
@@ -177,14 +171,15 @@ export function InvoiceDetail({ id, base, canEdit, deliveriesBase }) {
         <>
           <PaymentDialog open={paying} onOpenChange={setPaying} invoice={invoice} balance={balance} onDone={reload} />
           <CancelWithReasonDialog
-            open={cancelling}
-            onOpenChange={setCancelling}
-            title={`Cancel ${invoice.invoiceNo}?`}
-            description="The delivery note can then be invoiced again. The number isn't reused."
-            url={`/invoices/${invoice.id}/cancel`}
-            confirmLabel="Cancel invoice"
+            open={voiding}
+            onOpenChange={setVoiding}
+            title={`Void ${invoice.invoiceNo}?`}
+            description="Use this when the order isn't going ahead or the goods won't be delivered. The order can be invoiced again afterwards. The number isn't reused."
+            placeholder="Why is this invoice being voided?"
+            url={`/invoices/${invoice.id}/void`}
+            confirmLabel="Void invoice"
             onDone={() => {
-              toast.success("Invoice cancelled");
+              toast.success("Invoice voided");
               reload();
             }}
           />

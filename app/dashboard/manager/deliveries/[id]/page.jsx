@@ -9,7 +9,6 @@ export default async function DeliveryNotePage({ params }) {
       id={id}
       base="/dashboard/manager"
       canEdit
-      billingBase="/dashboard/manager"
     />
   );
 }

@@ -8,8 +8,6 @@ export default async function DeliveryNotePage({ params }) {
     <DeliveryNoteDetail
       id={id}
       base="/dashboard/finance"
-      billingBase="/dashboard/finance"
-      canInvoice
     />
   );
 }

@@ -4,5 +4,5 @@ export const metadata = { title: "Invoice" };
 
 export default async function InvoicePage({ params }) {
   const { id } = await params;
-  return <InvoiceDetail id={id} base="/dashboard/admin" deliveriesBase="/dashboard/admin" canEdit />;
+  return <InvoiceDetail id={id} base="/dashboard/admin" canEdit />;
 }

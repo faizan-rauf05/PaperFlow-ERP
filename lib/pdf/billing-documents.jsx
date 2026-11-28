@@ -1,11 +1,13 @@
 import { Document, Page, View, Text, Image, StyleSheet, renderToBuffer } from "@react-pdf/renderer";
 import { bagSizeLabel } from "@/lib/order-labels";
 import { PAYMENT_METHOD_LABELS } from "@/lib/billing";
+import { PdfBrand } from "@/lib/pdf/logo";
+import { TermsSection } from "@/lib/pdf/terms-section";
 
 const COMPANY_NAME = process.env.COMPANY_NAME || "PaperFlow Manufacturing";
 
 const s = StyleSheet.create({
-  page: { padding: 32, fontSize: 10, fontFamily: "Helvetica", color: "#1a1a1a" },
+  page: { padding: 32, paddingBottom: 52, fontSize: 10, fontFamily: "Helvetica", color: "#1a1a1a" },
   headerRow: { flexDirection: "row", justifyContent: "space-between", marginBottom: 16 },
   companyName: { fontSize: 16, fontWeight: 700 },
   title: { fontSize: 14, fontWeight: 700, textAlign: "right" },
@@ -42,7 +44,7 @@ function pdfDate(date) {
 function Header({ title, number, lines }) {
   return (
     <View style={s.headerRow}>
-      <Text style={s.companyName}>{COMPANY_NAME}</Text>
+      <PdfBrand fallbackName={COMPANY_NAME} fallbackStyle={s.companyName} />
       <View>
         <Text style={s.title}>{title}</Text>
         <Text style={s.meta}>{number}</Text>
@@ -154,16 +156,14 @@ export function InvoiceDocument({ invoice }) {
     <Document>
       <Page size="A4" style={s.page}>
         <Header
-          title={invoice.status === "CANCELLED" ? "INVOICE (CANCELLED)" : "INVOICE"}
+          title={invoice.status === "VOID" ? "INVOICE (VOID)" : "INVOICE"}
           number={invoice.invoiceNo}
-          lines={[`Date ${pdfDate(invoice.issueDate)}`, `Due ${pdfDate(invoice.dueDate)} (on delivery)`]}
+          lines={[`Date ${pdfDate(invoice.issueDate)}`, `Due ${pdfDate(invoice.dueDate)}`]}
         />
         <View style={s.twoCol}>
           <CustomerBlock customer={invoice.customer} />
           <View>
             <Text style={s.muted}>Order {invoice.order.orderNo}</Text>
-            <Text style={s.muted}>Delivery note {invoice.deliveryNote.deliveryNo}</Text>
-            <Text style={s.muted}>Delivered {pdfDate(invoice.deliveryNote.deliveredAt)}</Text>
           </View>
         </View>
 
@@ -227,7 +227,9 @@ export function InvoiceDocument({ invoice }) {
           </View>
         ) : null}
 
-        <Text style={s.footer}>Payment is due on delivery. Please quote {invoice.invoiceNo} with your payment.</Text>
+        <TermsSection />
+
+        <Text style={s.footer}>Please quote {invoice.invoiceNo} with your payment.</Text>
       </Page>
     </Document>
   );

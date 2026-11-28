@@ -42,16 +42,16 @@ export async function FinanceDashboardContent() {
     {
       title: "Overdue",
       value: formatKwd(data.overdue.amount),
-      note: data.overdue.invoices ? `${plural(data.overdue.invoices, "invoice")} past delivery date` : "Nothing overdue",
+      note: data.overdue.invoices ? `${plural(data.overdue.invoices, "invoice")} past due date` : "Nothing overdue",
       icon: AlertTriangle,
       critical: data.overdue.invoices > 0,
       href: `${BASE}/invoices?tab=overdue`,
     },
     { title: "Collected This Month", value: formatKwd(data.collected.amount), note: collectedNote, icon: Banknote },
     {
-      title: "Ready to Invoice",
+      title: "To Invoice",
       value: String(data.readyToInvoice),
-      note: `delivered note${data.readyToInvoice === 1 ? "" : "s"} without an invoice`,
+      note: `approved order${data.readyToInvoice === 1 ? "" : "s"} without an invoice`,
       icon: Receipt,
       critical: false,
       href: `${BASE}/invoices?tab=ready`,
@@ -95,14 +95,14 @@ export async function FinanceDashboardContent() {
             />
           )}
         </Panel>
-        <Panel title="Ready to invoice" href={`${BASE}/invoices?tab=ready`} empty="Every delivered note is invoiced." items={data.readyList}>
-          {(n) => (
+        <Panel title="To invoice" href={`${BASE}/invoices?tab=ready`} empty="Every approved order is invoiced." items={data.readyList}>
+          {(o) => (
             <Row
-              key={n.id}
-              href={`${BASE}/invoices/new?deliveryNoteId=${n.id}`}
-              title={n.deliveryNo}
-              sub={`${n.orderNo} · ${n.customer ?? ""} · delivered ${date(n.deliveredAt)}`}
-              amount="Invoice"
+              key={o.id}
+              href={`${BASE}/invoices/new?orderId=${o.id}`}
+              title={o.orderNo}
+              sub={o.customer ?? ""}
+              amount={formatKwd(o.amount)}
             />
           )}
         </Panel>

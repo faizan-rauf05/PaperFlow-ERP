@@ -5,7 +5,7 @@ import { createDeliveryNote, listDeliveryNotes } from "@/lib/services/delivery.s
 
 const STATUSES = ["PENDING", "DELIVERED", "CANCELLED"];
 
-/** GET /api/deliveries?status=&toInvoice=1&orderId=&search= */
+/** GET /api/deliveries?status=&orderId=&search= */
 export const GET = route(
   DELIVERY_VIEW_ROLES,
   async ({ request, scope }) => {
@@ -14,7 +14,6 @@ export const GET = route(
     const notes = await listDeliveryNotes(
       {
         status: STATUSES.includes(status) ? status : undefined,
-        toInvoice: sp.get("toInvoice") === "1",
         orderId: sp.get("orderId") || undefined,
         search: sp.get("search")?.trim() || undefined,
       },

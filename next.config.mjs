@@ -6,6 +6,10 @@ const nextConfig = {
   images: {
     unoptimized: true,
   },
+  // The PDFs read the logo and the Arabic font from disk; make sure serverless bundles carry them.
+  outputFileTracingIncludes: {
+    "/api/**/*": ["./public/logo.png", "./lib/pdf/fonts/*"],
+  },
   async redirects() {
     return [
       {

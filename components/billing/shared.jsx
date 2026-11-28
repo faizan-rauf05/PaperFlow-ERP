@@ -138,7 +138,7 @@ export function Detail({ label, children }) {
  * Confirm-with-reason dialog for cancellations. POSTs `{ reason }` to `url`,
  * then calls `onDone`.
  */
-export function CancelWithReasonDialog({ open, onOpenChange, title, description, url, onDone, confirmLabel = "Cancel it" }) {
+export function CancelWithReasonDialog({ open, onOpenChange, title, description, url, onDone, confirmLabel = "Cancel it", placeholder = "Why is this being cancelled?" }) {
   const [reason, setReason] = useState("");
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
@@ -182,7 +182,7 @@ export function CancelWithReasonDialog({ open, onOpenChange, title, description,
               setReason(e.target.value);
               setError("");
             }}
-            placeholder="Why is this being cancelled?"
+            placeholder={placeholder}
           />
         </FormField>
         <DialogFooter>

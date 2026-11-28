@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { ArrowLeft, CheckCircle2, FileDown, Loader2, Receipt, XCircle } from "lucide-react";
+import { ArrowLeft, CheckCircle2, FileDown, Loader2, XCircle } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -11,7 +11,7 @@ import { FormField } from "@/components/ui/form-field";
 import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { ProofPhotosInput } from "@/components/inventory/proof-photos-input";
 import api, { getApiErrorMessage } from "@/lib/api/client";
-import { formatKwd, formatQty } from "@/lib/billing";
+import { formatQty } from "@/lib/billing";
 import { bagSizeLabel } from "@/lib/order-labels";
 import { businessDateString } from "@/lib/business-time";
 import { markDeliveredSchema } from "@/lib/validations/billing";
@@ -21,7 +21,6 @@ import {
   DeliveryStatusBadge,
   Detail,
   ErrorBanner,
-  InvoiceStatusBadge,
   LoadingBlock,
   PageHeading,
   PhotoThumbs,
@@ -29,12 +28,8 @@ import {
   useApiData,
 } from "./shared";
 
-/**
- * One delivery note. `canEdit`: may deliver/cancel it. `billingBase`: the
- * dashboard path for invoice links (roles that see invoices). `canInvoice`:
- * may issue its invoice.
- */
-export function DeliveryNoteDetail({ id, base, canEdit, billingBase, canInvoice }) {
+/** One delivery note. `canEdit`: may deliver/cancel it. */
+export function DeliveryNoteDetail({ id, base, canEdit }) {
   const { data, error, loading, reload } = useApiData(`/deliveries/${id}`);
   const [delivering, setDelivering] = useState(false);
   const [cancelling, setCancelling] = useState(false);
@@ -45,7 +40,6 @@ export function DeliveryNoteDetail({ id, base, canEdit, billingBase, canInvoice 
 
   const totalBags = note.lines.reduce((s, l) => s + Number(l.bags), 0);
   const totalCartons = note.lines.reduce((s, l) => s + (l.cartons || 0), 0);
-  const activeInvoice = note.invoices?.find((i) => i.status === "ISSUED");
 
   return (
     <div className="space-y-6 max-w-5xl">
@@ -74,14 +68,7 @@ export function DeliveryNoteDetail({ id, base, canEdit, billingBase, canInvoice 
                 <CheckCircle2 className="h-4 w-4" /> Mark delivered
               </Button>
             )}
-            {canInvoice && note.status === "DELIVERED" && !note.invoiced && (
-              <Button asChild size="sm">
-                <Link href={`${billingBase}/invoices/new?deliveryNoteId=${note.id}`}>
-                  <Receipt className="h-4 w-4" /> Create invoice
-                </Link>
-              </Button>
-            )}
-            {canEdit && note.status !== "CANCELLED" && !note.invoiced && (
+            {canEdit && note.status !== "CANCELLED" && (
               <Button variant="outline" size="sm" onClick={() => setCancelling(true)}>
                 <XCircle className="h-4 w-4" /> Cancel note
               </Button>
@@ -152,26 +139,6 @@ export function DeliveryNoteDetail({ id, base, canEdit, billingBase, canInvoice 
         </div>
       )}
 
-      {billingBase && note.invoices?.length > 0 && (
-        <div className="space-y-2">
-          <p className="text-section-heading">Invoice</p>
-          <ul className="divide-y rounded-lg border bg-card">
-            {note.invoices.map((inv) => (
-              <li key={inv.id} className="flex flex-wrap items-center justify-between gap-2 px-4 py-3">
-                <Link href={`${billingBase}/invoices/${inv.id}`} className="font-medium hover:underline">
-                  {inv.invoiceNo}
-                </Link>
-                <span className="text-sm tabular-nums">{formatKwd(inv.total)}</span>
-                <InvoiceStatusBadge invoice={inv} />
-              </li>
-            ))}
-          </ul>
-          {!activeInvoice && note.status === "DELIVERED" && (
-            <p className="text-caption">The earlier invoice was cancelled; this note can be invoiced again.</p>
-          )}
-        </div>
-      )}
-
       <MarkDeliveredDialog open={delivering} onOpenChange={setDelivering} noteId={note.id} onDone={reload} />
       <CancelWithReasonDialog
         open={cancelling}
@@ -228,7 +195,7 @@ function MarkDeliveredDialog({ open, onOpenChange, noteId, onDone }) {
       <DialogContent>
         <DialogHeader>
           <DialogTitle>Mark delivered</DialogTitle>
-          <DialogDescription>Record who received the goods. Finance is told it's ready to invoice.</DialogDescription>
+          <DialogDescription>Record who received the goods.</DialogDescription>
         </DialogHeader>
         <div className="space-y-4">
           <FormField label="Delivery date" required error={errors.deliveredOn}>

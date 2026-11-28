@@ -8,7 +8,30 @@ Last updated: 2026-09-30
 
 ## Done so far
 
-### Delivery → Invoice → Payment (2026-11-13) — see `docs/DELIVERY_BILLING_DESIGN.md`
+### Invoice per order, void, logo and terms (2026-11-27)
+- **Invoices now come from the sales order, not a delivered note** (migration `20261127120000_invoice_per_order_void`, applied; supersedes the invoice rules in the 2026-11-13 entry below). Finance/Admin issue **one active invoice per order** once the customer has approved it (Customer Approved or later). Lines = every order line at its order quantity × unit price + purchased clichés + a "Price adjustment" row, so the total is always the approved total. **Due on issue.** Delivery notes and invoices are independent; `Invoice.deliveryNoteId` and `DeliveryNote.invoiced` are gone.
+- **Void replaces Cancel** (`InvoiceStatus.VOID`, `voidedAt`, `voidReason`, audit `INVOICE_VOIDED`; old audit rows renamed). Voiding is refused while the invoice has payments (delete them first, after refunding). A voided order can be invoiced again with a new number. Quantity changes at delivery (±15%): void and re-issue.
+- Screens: Invoices → **To invoice** tab (approved orders without an invoice) and `/invoices/new` with an order picker; the order dialog (Admin) has an **Invoice** button and shows invoices even before anything is delivered; the Finance dashboard's "To Invoice" counts approved orders. When the customer approves an order, Finance/Admin get an "Order ready to invoice" notification (`NotificationType.ORDER_READY_TO_INVOICE`, renamed from `DELIVERY_READY_TO_INVOICE`).
+- **Logo** (`public/logo.png`) on the quote, invoice and delivery-note PDFs and in place of the factory icon in the sidebar and login screen (`lib/pdf/logo.jsx`). The PDFs fall back to the company name if the file can't be read.
+- **Terms and conditions**, English then Arabic, sit in a compact block right under the totals of every quote and invoice (`lib/terms.js`, `lib/pdf/terms-section.jsx`). The block is never split: it moves to the next page whole only when it doesn't fit. Fixed text, not editable in the app. English is the reference (60% advance, 10–15% colour variation, cliché paid at order opening, 15–20 business days from sample approval); cheques payable to "ECO International" in both languages. Arabic is a translation of the English; it needs a native read-through. Arabic uses Noto Sans Arabic (OFL, `lib/pdf/fonts/`). Quotes approved before this date keep their old look (stored PDFs).
+- Verified: 32 service-level checks against the dev database (including two simultaneous issues: one wins, one gets a 409), plus HTTP checks for permissions, routes, pages, the invoice PDF and the approval notification. Throwaway data removed.
+- **Needs a dev-server restart** after pulling this: the Prisma client changed (running servers hold the old one and fail on invoice create and the new notification type).
+- **Editing is blocked while an order has an active invoice** (`updateSalesOrder`; message tells the user to void the invoice first). Verified: refused with the invoice active, allowed after void (order returns to Pending Approval and its approved price is cleared).
+- **Deleting an order that has any invoice is blocked** too (`deleteSalesOrder`, 409 with a clear message; `DELETE /api/orders/[id]` now returns business-rule messages instead of a generic 500). Verified at service level: refused with an active invoice, still refused after void, and an order without invoices deletes normally. The order list UI has no delete button today.
+- **Not done:** advance invoice + final invoice pair, a "revise quantity" action, a payment-refund record (void with payments is blocked instead).
+
+### HR role + employee records (2026-11-26)
+- **New `HR` role** (`/dashboard/hr`). HR sees employee records only: API prefixes are `/api/employees` and `/api/notifications` (no orders, stock, money, users, uploads). Existing roles are unchanged.
+- **`Employee` model** (migration `20261126120000_hr_role_employees`, applied; additive): `EMP-NNNN` number, job (title, department, employment type, status Active / On leave / Resigned / Terminated, join date, last day + reason), personal (gender, DOB, nationality, phone, personal email, address), documents (Civil ID, passport no., Civil ID / passport / residency expiry), emergency contact, notes. No salary or payroll yet.
+- **Portal access is separate from the record.** `Employee.userId` (optional, unique) links to a `User`. Only **Admin** gives access (create a login with an invite link, or link an existing user), switches **Can sign in** on/off, changes the role, or unlinks, on the employee page. HR sees the state read-only. The on/off switch and role reuse `PUT /api/users/[id]`.
+- If HR marks someone Resigned/Terminated while their login is still on, Admin is notified. Giving access to someone who has left is refused.
+- **HR dashboard** (server-rendered, Refresh only, no polling): headcount, joiners this month, by department, and Civil ID / passport / residency documents expired or expiring within 60 days.
+- Admin has the same Employees screens under Administration. Audit actions added (`EMPLOYEE_*`); personal details are logged by field name only, not value.
+- Code: `lib/services/employee.service.js`, `lib/employees.js`, `lib/validations/employee.js`, `app/api/employees/*`, `components/employees/*`.
+- Verified end to end against the dev server with throwaway Admin/HR/Worker accounts (removed afterwards): role boundaries, validation, duplicate Civil ID, termination notification, deactivation blocks sign-in, pages render for HR and Admin. Browser-side behaviour (clicking through forms/dialogs) was not exercised.
+- **Not done:** document/photo uploads, payroll/attendance, custom roles or per-user extra access (see the permissions proposal).
+
+### Delivery → Invoice → Payment (2026-11-13) — invoice rules revised 2026-11-27, see above and `docs/DELIVERY_BILLING_DESIGN.md`
 - Migration `20261113120000_delivery_invoice_payment` (applied): `DeliveryNote`/`DeliveryNoteLine`, `Invoice`/`InvoiceLine`, `Payment`. Additive only; stages, inventory and order statuses untouched.
 - **Delivery notes** (`DN-YYYY-NNNN`, `lib/services/delivery.service.js`): partial deliveries; a line is deliverable once Packing is done, up to QC-passed bags minus earlier notes (order row locked while creating). Out for delivery → Delivered (date, receiver, signed-copy photos) or Cancelled (reason, only if not invoiced). PDF without prices.
 - **Invoices** (`INV-YYYY-NNNN`, `lib/services/invoice.service.js`): one per delivered note; delivered bags × unit price, purchased cliché on the first invoice for its line, revised approved price shared as a "Price adjustment". Snapshot lines; due on the delivery date. Cancel only without payments (note can be re-invoiced). PDF rendered on request.
@@ -211,3 +234,15 @@ Previously, approving an order auto-generated the PDF **and** flipped status str
 | Admin production | `app/dashboard/admin/production/page.jsx` |
 | Notifications | `lib/services/notification.service.js`, `app/api/notifications/*` |
 | Role-based route access (middleware) | `lib/roleAccess.js`, `middleware.js` |
+
+## Payroll (2026-11-28)
+
+HR and Admin only (`/dashboard/hr/payroll`, `/dashboard/admin/payroll`, `/api/payroll`). Everything in KWD, 3 decimals.
+
+- **Pay on the employee record:** basic salary, allowance, paid by (cash / bank transfer). A blank basic salary keeps the person off payroll. HR and Admin can both see and edit; changes are audited with values.
+- **Monthly run** (`PayrollRun`, one per month): Draft, then Approved (Admin only), then Paid (HR or Admin). Lines are snapshots of pay at creation; "Use current salary" refreshes one line in a draft. Approved/paid runs are locked; Admin can reopen an approved one. Only a draft can be deleted.
+- **Overtime:** no default rule. Every entry picks its type: Fixed (form starts at 10 KWD, editable), Hourly (hours x rate), Double (hours x 2 x rate). Any date in the month.
+- **Hourly rate** = basic salary / `DAYS_PER_MONTH` (30) / `STANDARD_HOURS_PER_DAY` (9). Both constants live in `lib/payroll.js`; a run copies them when created, so changing them doesn't alter past months.
+- **Bonuses and deductions:** manual lines with a note (no attendance module yet). A deduction that would make net pay negative is refused.
+- **Payslip PDF** per employee. Not yet visually checked in a PDF viewer.
+- Not built: attendance, loans, proration for mid-month joiners/leavers (use Add employee / manual deduction), salary history beyond the audit log.

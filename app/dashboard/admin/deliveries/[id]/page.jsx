@@ -9,8 +9,6 @@ export default async function DeliveryNotePage({ params }) {
       id={id}
       base="/dashboard/admin"
       canEdit
-      billingBase="/dashboard/admin"
-      canInvoice
     />
   );
 }

@@ -541,7 +541,7 @@ export default function AdminProductionOrdersPage() {
                 )}
 
                 <CustomerQuoteSection order={reviewOrder} onUpdate={applyOrderUpdate} />
-                <OrderBillingSummary order={reviewOrder} base="/dashboard/admin" canCreateDelivery />
+                <OrderBillingSummary order={reviewOrder} base="/dashboard/admin" canCreateDelivery canCreateInvoice />
               </div>
 
               {reviewOrder.status === "PENDING_APPROVAL" ? (

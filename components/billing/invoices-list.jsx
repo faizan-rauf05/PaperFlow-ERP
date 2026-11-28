@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { formatKwd, formatQty } from "@/lib/billing";
+import { formatKwd } from "@/lib/billing";
 import {
   EmptyCard,
   ErrorBanner,
@@ -24,17 +24,17 @@ const INVOICE_TABS = [
   { value: "open", label: "Unpaid" },
   { value: "overdue", label: "Overdue" },
   { value: "paid", label: "Paid" },
-  { value: "cancelled", label: "Cancelled" },
+  { value: "void", label: "Void" },
   { value: "all", label: "All" },
 ];
 
 /**
  * Invoices for one role's dashboard. With `canEdit` there's also a
- * "Ready to invoice" tab: delivered notes without an invoice.
+ * "To invoice" tab: approved orders that have no invoice yet.
  */
 export function InvoicesList({ base, canEdit }) {
   const searchParams = useSearchParams();
-  const tabs = canEdit ? [{ value: "ready", label: "Ready to invoice" }, ...INVOICE_TABS] : INVOICE_TABS;
+  const tabs = canEdit ? [{ value: "ready", label: "To invoice" }, ...INVOICE_TABS] : INVOICE_TABS;
   const initialTab = tabs.some((t) => t.value === searchParams.get("tab")) ? searchParams.get("tab") : canEdit ? "ready" : "open";
   const [tab, setTab] = useState(initialTab);
   const [searchInput, setSearchInput] = useState("");
@@ -72,7 +72,7 @@ export function InvoicesList({ base, canEdit }) {
       </div>
 
       {tab === "ready" ? (
-        <ReadyToInvoice base={base} search={search} />
+        <OrdersToInvoice base={base} search={search} />
       ) : (
         <InvoiceTable base={base} state={tab} search={search} />
       )}
@@ -86,7 +86,7 @@ export function InvoicesPage({ base, canEdit }) {
     <div className="space-y-6">
       <PageHeading
         title="Invoices"
-        description="One invoice per delivered note, due on delivery. Record payments from the invoice."
+        description="Issued from an approved order, due on issue. Record payments from the invoice, and void it if the goods are never delivered."
       />
       <InvoicesList base={base} canEdit={canEdit} />
     </div>
@@ -152,7 +152,7 @@ function InvoiceTable({ base, state, search }) {
                   <TableCell>{shortDate(inv.dueDate)}</TableCell>
                   <TableCell className="text-right tabular-nums">{formatKwd(inv.total)}</TableCell>
                   <TableCell className="text-right tabular-nums">
-                    {inv.status === "CANCELLED" ? "—" : formatKwd(Number(inv.total) - Number(inv.amountPaid))}
+                    {inv.status === "VOID" ? "—" : formatKwd(Number(inv.total) - Number(inv.amountPaid))}
                   </TableCell>
                   <TableCell>
                     <InvoiceStatusBadge invoice={inv} />
@@ -167,51 +167,45 @@ function InvoiceTable({ base, state, search }) {
   );
 }
 
-function ReadyToInvoice({ base, search }) {
-  const params = new URLSearchParams({ toInvoice: "1" });
+function OrdersToInvoice({ base, search }) {
+  const params = new URLSearchParams();
   if (search) params.set("search", search);
-  const { data, error, loading, reload } = useApiData(`/deliveries?${params}`);
-  const notes = data?.deliveryNotes ?? [];
+  const { data, error, loading, reload } = useApiData(`/invoices/invoiceable-orders?${params}`);
+  const orders = data?.orders ?? [];
 
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-sm text-muted-foreground">Delivered notes that don&apos;t have an invoice yet.</p>
+        <p className="text-sm text-muted-foreground">Orders the customer has approved that don&apos;t have an invoice yet.</p>
         <ReloadButton onClick={reload} loading={loading} />
       </div>
       <ErrorBanner message={error} />
       {loading && !data ? (
-        <LoadingBlock text="Loading delivered notes…" />
-      ) : notes.length === 0 ? (
-        <EmptyCard text="Every delivered note has been invoiced." />
+        <LoadingBlock text="Loading orders…" />
+      ) : orders.length === 0 ? (
+        <EmptyCard text={search ? "No orders match your search." : "Every approved order has an invoice."} />
       ) : (
         <div className="rounded-lg border bg-card overflow-x-auto">
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead>Delivery note</TableHead>
                 <TableHead>Order</TableHead>
                 <TableHead>Customer</TableHead>
-                <TableHead className="text-right">Bags</TableHead>
-                <TableHead>Delivered</TableHead>
+                <TableHead>Created</TableHead>
+                <TableHead className="text-right">Approved total</TableHead>
                 <TableHead />
               </TableRow>
             </TableHeader>
             <TableBody>
-              {notes.map((n) => (
-                <TableRow key={n.id}>
-                  <TableCell className="font-medium">
-                    <Link href={`${base}/deliveries/${n.id}`} className="hover:underline">
-                      {n.deliveryNo}
-                    </Link>
-                  </TableCell>
-                  <TableCell>{n.order.orderNo}</TableCell>
-                  <TableCell className="max-w-48 truncate">{n.order.customer?.name}</TableCell>
-                  <TableCell className="text-right tabular-nums">{formatQty(n.totalBags)}</TableCell>
-                  <TableCell>{shortDate(n.deliveredAt)}</TableCell>
+              {orders.map((o) => (
+                <TableRow key={o.id}>
+                  <TableCell className="font-medium">{o.orderNo}</TableCell>
+                  <TableCell className="max-w-48 truncate">{o.customer?.name}</TableCell>
+                  <TableCell>{shortDate(o.createdAt)}</TableCell>
+                  <TableCell className="text-right tabular-nums">{o.amount == null ? "—" : formatKwd(o.amount)}</TableCell>
                   <TableCell className="text-right">
                     <Button asChild size="sm">
-                      <Link href={`${base}/invoices/new?deliveryNoteId=${n.id}`}>
+                      <Link href={`${base}/invoices/new?orderId=${o.id}`}>
                         <Receipt className="h-4 w-4" /> Create invoice
                       </Link>
                     </Button>

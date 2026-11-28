@@ -15,6 +15,8 @@ import {
   Ruler,
   Truck,
   Receipt,
+  UserRound,
+  Wallet,
 } from "lucide-react";
 
 const navigation = [
@@ -32,6 +34,8 @@ const navigation = [
   { name: "Machines", href: "/dashboard/admin/machines", icon: Cog, group: "Factory" },
   { name: "Defect Types", href: "/dashboard/admin/defect-types", icon: ShieldAlert, group: "Factory" },
 
+  { name: "Employees", href: "/dashboard/admin/employees", icon: UserRound, group: "Administration" },
+  { name: "Payroll", href: "/dashboard/admin/payroll", icon: Wallet, group: "Administration" },
   { name: "Users", href: "/dashboard/admin/users", icon: Users, group: "Administration" },
   { name: "Audit Logs", href: "/dashboard/admin/audit-logs", icon: ClipboardList, group: "Administration" },
 ];
