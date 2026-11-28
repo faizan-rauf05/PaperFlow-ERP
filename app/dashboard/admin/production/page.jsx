@@ -38,6 +38,7 @@ import {
 } from "@/components/ui/dialog";
 import { FormField } from "@/components/ui/form-field";
 import { CustomerQuoteSection } from "@/components/orders/customer-quote-section";
+import { OrderBillingSummary } from "@/components/billing/order-billing-summary";
 import { bagSizeLabel } from "@/lib/order-labels";
 import { bagWeightLabel, formatWeight, matchedRollBagWeight } from "@/lib/paper-sizing";
 import { MaterialSourcingSection } from "@/components/orders/material-sourcing-section";
@@ -540,6 +541,7 @@ export default function AdminProductionOrdersPage() {
                 )}
 
                 <CustomerQuoteSection order={reviewOrder} onUpdate={applyOrderUpdate} />
+                <OrderBillingSummary order={reviewOrder} base="/dashboard/admin" canCreateDelivery canCreateInvoice />
               </div>
 
               {reviewOrder.status === "PENDING_APPROVAL" ? (

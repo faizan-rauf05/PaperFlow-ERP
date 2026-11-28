@@ -1,10 +1,12 @@
 import { Document, Page, View, Text, Image, StyleSheet, renderToBuffer } from "@react-pdf/renderer";
 import { bagSizeLabel, clicheSizeLabel } from "@/lib/order-labels";
+import { PdfBrand } from "@/lib/pdf/logo";
+import { TermsSection } from "@/lib/pdf/terms-section";
 
 const COMPANY_NAME = process.env.COMPANY_NAME || "PaperFlow Manufacturing";
 
 const styles = StyleSheet.create({
-  page: { padding: 32, fontSize: 10, fontFamily: "Helvetica", color: "#1a1a1a" },
+  page: { padding: 32, paddingBottom: 52, fontSize: 10, fontFamily: "Helvetica", color: "#1a1a1a" },
   headerRow: { flexDirection: "row", justifyContent: "space-between", marginBottom: 16 },
   companyName: { fontSize: 16, fontWeight: 700 },
   quoteTitle: { fontSize: 14, fontWeight: 700, textAlign: "right" },
@@ -81,7 +83,7 @@ export function QuoteDocument({ order, approver }) {
       <Page size="A4" style={styles.page}>
         <View style={styles.headerRow}>
           <View>
-            <Text style={styles.companyName}>{COMPANY_NAME}</Text>
+            <PdfBrand fallbackName={COMPANY_NAME} fallbackStyle={styles.companyName} />
           </View>
           <View>
             <Text style={styles.quoteTitle}>QUOTATION</Text>
@@ -172,6 +174,8 @@ export function QuoteDocument({ order, approver }) {
           <Text style={styles.muted}>{approver?.role || ""}</Text>
           <Text style={styles.muted}>{quoteDate()}</Text>
         </View>
+
+        <TermsSection />
 
         <Text style={styles.footer}>
           This quotation requires customer approval before production begins. Please confirm acceptance with your sales representative.

@@ -3,7 +3,7 @@
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { cn } from '@/lib/utils'
-import { Factory, X, LogOut } from 'lucide-react'
+import { X, LogOut } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 
 // Fixed display order for nav groups. Items without a matching `group` field
@@ -43,6 +43,8 @@ export function Sidebar({ navigation, userRole, userName, isOpen, mobileOpen, on
     FINANCE: 'Finance',
     warehouse: 'Warehouse',
     WAREHOUSE: 'Warehouse',
+    hr: 'HR',
+    HR: 'HR',
   }
 
   return (
@@ -68,8 +70,10 @@ export function Sidebar({ navigation, userRole, userName, isOpen, mobileOpen, on
           'flex h-14 items-center gap-3 px-4 border-b border-sidebar-border',
           !isOpen && 'justify-center px-2'
         )}>
-          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-primary">
-            <Factory className="h-4.5 w-4.5 text-primary-foreground" />
+          {/* White tile so the logo reads on both light and dark sidebars */}
+          <div className="flex h-9 w-14 shrink-0 items-center justify-center rounded-md bg-white p-0.5">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src="/logo.png" alt="ECO International" className="h-full w-full object-contain" />
           </div>
           {isOpen && (
             <div className="flex flex-col min-w-0">

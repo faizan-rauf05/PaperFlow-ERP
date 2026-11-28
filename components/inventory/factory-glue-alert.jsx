@@ -10,22 +10,26 @@ import api from "@/lib/api/client";
  * Dashboard alert: glue types below their drum minimum in the factory.
  * Renders nothing while loading, on error, or when every type is fine.
  * `tasksHref` links to where the supply task is handled (warehouse only).
+ * Pass `levels` (the low types, already loaded with the page) to skip the
+ * fetch; it then re-renders with fresh levels whenever the page reloads.
  */
-export function FactoryGlueAlert({ tasksHref }) {
-  const [low, setLow] = useState([]);
+export function FactoryGlueAlert({ tasksHref, levels }) {
+  const [fetched, setFetched] = useState([]);
+  const low = levels ?? fetched;
 
   useEffect(() => {
+    if (levels) return;
     let cancelled = false;
     api
       .get("/inventory/factory-glue")
       .then(({ data }) => {
-        if (!cancelled) setLow((data.levels || []).filter((l) => l.isLow));
+        if (!cancelled) setFetched((data.levels || []).filter((l) => l.isLow));
       })
       .catch(() => {});
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [levels]);
 
   if (low.length === 0) return null;
 

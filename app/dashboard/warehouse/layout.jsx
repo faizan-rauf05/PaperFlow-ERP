@@ -7,6 +7,7 @@ import {
   ClipboardList,
   Truck,
   ArrowRightLeft,
+  PackageCheck,
 } from 'lucide-react'
 
 const navigation = [
@@ -14,6 +15,7 @@ const navigation = [
   { name: 'Inventory', href: '/dashboard/warehouse/inventory', icon: Warehouse, group: 'Operations' },
   { name: 'Orders', href: '/dashboard/warehouse/orders', icon: ClipboardList, group: 'Fulfillment' },
   { name: 'Factory Transfers', href: '/dashboard/warehouse/transfers', icon: ArrowRightLeft, group: 'Fulfillment' },
+  { name: 'Deliveries', href: '/dashboard/warehouse/deliveries', icon: PackageCheck, group: 'Fulfillment' },
   { name: 'Suppliers', href: '/dashboard/warehouse/suppliers', icon: Truck, group: 'Business' },
 ]
 

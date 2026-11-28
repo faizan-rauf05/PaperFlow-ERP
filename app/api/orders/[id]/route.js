@@ -83,6 +83,10 @@ export async function DELETE(request, { params }) {
     await deleteSalesOrder(id);
     return NextResponse.json({ success: true });
   } catch (error) {
+    // A business rule (e.g. the order has an invoice) carries its own status and message.
+    if (error?.status && error.message) {
+      return NextResponse.json({ error: error.message }, { status: error.status });
+    }
     console.error("DELETE /api/orders/[id] error:", error);
     return NextResponse.json({ error: "Internal server error" }, { status: 500 });
   }

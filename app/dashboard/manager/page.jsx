@@ -39,6 +39,7 @@ import {
 import { FormField } from "@/components/ui/form-field";
 import { OrderRowActions } from "@/components/orders/order-row-actions";
 import { CustomerQuoteSection } from "@/components/orders/customer-quote-section";
+import { OrderBillingSummary } from "@/components/billing/order-billing-summary";
 import { MaterialSourcingSection } from "@/components/orders/material-sourcing-section";
 import { FactoryGlueAlert } from "@/components/inventory/factory-glue-alert";
 import { toast } from "sonner";
@@ -557,6 +558,7 @@ export default function ManagerDashboard() {
 
                 {/* Quote sent → customer response → clichés → send to production */}
                 <CustomerQuoteSection order={reviewOrder} onUpdate={applyOrderUpdate} />
+                <OrderBillingSummary order={reviewOrder} base="/dashboard/manager" canCreateDelivery />
 
                 {/* Approval History Trail */}
                 <div>

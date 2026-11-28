@@ -30,6 +30,7 @@ import {
   DialogFooter,
 } from "@/components/ui/dialog";
 import { CustomerQuoteSection } from "@/components/orders/customer-quote-section";
+import { OrderBillingSummary } from "@/components/billing/order-billing-summary";
 import { OrderRowActions } from "@/components/orders/order-row-actions";
 import { toast } from "sonner";
 import api, { getApiErrorMessage } from "@/lib/api/client";
@@ -497,6 +498,7 @@ export default function SalesDashboardPage() {
                 </div>
 
                 <CustomerQuoteSection order={inspectOrder} onUpdate={applyOrderUpdate} canSendToProduction={false} />
+                <OrderBillingSummary order={inspectOrder} />
               </div>
 
               <DialogFooter>
