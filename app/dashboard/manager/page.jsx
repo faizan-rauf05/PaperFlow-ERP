@@ -39,90 +39,93 @@ import {
 import { FormField } from "@/components/ui/form-field";
 import { OrderRowActions } from "@/components/orders/order-row-actions";
 import { CustomerQuoteSection } from "@/components/orders/customer-quote-section";
+import { OrderTimeline } from "@/components/orders/order-timeline";
+import { LinePriceReview, initialLineTotals } from "@/components/orders/line-price-review";
 import { OrderBillingSummary } from "@/components/billing/order-billing-summary";
 import { MaterialSourcingSection } from "@/components/orders/material-sourcing-section";
 import { FactoryGlueAlert } from "@/components/inventory/factory-glue-alert";
 import { toast } from "sonner";
+import { PaginationBar } from "@/components/shared/pagination-bar";
+import { usePagedOrders } from "@/hooks/use-paged-orders";
+import { PageHeader } from "@/components/shared/page-header";
+import { OrdersListToolbar } from "@/components/orders/orders-list-toolbar";
 import api, { getApiErrorMessage } from "@/lib/api/client";
-import { ORDER_STATUS_COLORS } from "@/lib/order-progress";
 import { EDITABLE_ORDER_STATUSES } from "@/lib/validations/sales-order";
-import { cn, formatDateTime } from "@/lib/utils";
+import { formatDateTime } from "@/lib/utils";
 import { formatKWD } from "@/lib/currency";
-import { bagSizeLabel } from "@/lib/order-labels";
+import { bagSizeLabel, handleLabel } from "@/lib/order-labels";
 import { bagWeightLabel, formatWeight, matchedRollBagWeight } from "@/lib/paper-sizing";
-
-const STATUS_COLORS = {
-  ...ORDER_STATUS_COLORS,
-  DRAFT: "bg-gray-500/10 text-gray-700 dark:text-gray-300 border-gray-400/40",
-  PENDING_APPROVAL: "bg-amber-500/15 text-amber-800 dark:text-amber-300 border-amber-500/40 font-semibold",
-  APPROVED: "bg-emerald-500/15 text-emerald-800 dark:text-emerald-300 border-emerald-500/40 font-semibold",
-  PENDING_CUSTOMER_APPROVAL: "bg-violet-500/15 text-violet-800 dark:text-violet-300 border-violet-500/40 font-semibold",
-  CUSTOMER_APPROVED: "bg-teal-500/15 text-teal-800 dark:text-teal-300 border-teal-500/40 font-semibold",
-  READY_FOR_WORK: "bg-blue-500/15 text-blue-800 dark:text-blue-300 border-blue-500/40 font-semibold",
-  REJECTED: "bg-destructive/15 text-destructive border-destructive/40 font-semibold",
-};
+import { OrderStatusBadge, PriorityBadge, StatusBadge } from "@/components/shared/status-badge";
 
 export default function ManagerDashboard() {
   const router = useRouter();
   const [kpis, setKpis] = useState(null);
-  const [orders, setOrders] = useState([]);
-  const [loading, setLoading] = useState(true);
   const [viewFilter, setViewFilter] = useState("active"); // "active" | "cancelled" | "archived"
+  const [statusFilter, setStatusFilter] = useState("ALL");
+  const [searchQuery, setSearchQuery] = useState("");
 
   // Review / Approval Modal State
   const [reviewOrder, setReviewOrder] = useState(null);
-  const [approvedTotal, setApprovedTotal] = useState("");
+  const [lineTotals, setLineTotals] = useState({});
   const [remarks, setRemarks] = useState("");
   const [submittingReview, setSubmittingReview] = useState(false);
   const [materialSources, setMaterialSources] = useState({});
 
-  const load = useCallback(async () => {
-    setLoading(true);
+  const {
+    orders: viewFilteredOrders,
+    pending: pendingApprovals,
+    counts,
+    pagination,
+    loading,
+    reload: loadOrders,
+    updateOrder,
+    setPage,
+    setPageSize,
+  } = usePagedOrders({
+    view: viewFilter,
+    status: viewFilter === "active" && statusFilter !== "ALL" ? statusFilter : "",
+    search: searchQuery,
+    withPending: true,
+  });
+
+  const loadKpis = useCallback(async () => {
     try {
-      const [kpiRes, ordersRes] = await Promise.all([
-        api.get("/kpi").catch(() => ({ data: { kpis: null } })),
-        api.get("/orders"),
-      ]);
-      setKpis(kpiRes.data?.kpis || null);
-      setOrders(ordersRes.data.orders || []);
-    } catch (e) {
-      toast.error(getApiErrorMessage(e));
-    } finally {
-      setLoading(false);
+      const { data } = await api.get("/kpi");
+      setKpis(data?.kpis || null);
+    } catch {
+      setKpis(null);
     }
   }, []);
 
   useEffect(() => {
-    load();
-  }, [load]);
+    loadKpis();
+  }, [loadKpis]);
 
-  const pendingApprovals = orders.filter((o) => o.status === "PENDING_APPROVAL");
+  const load = useCallback(() => {
+    loadKpis();
+    loadOrders();
+  }, [loadKpis, loadOrders]);
 
-  // Three-way partition: archived hides an order regardless of status.
-  const viewFilteredOrders = orders.filter((o) => {
-    if (viewFilter === "archived") return o.isArchived;
-    if (o.isArchived) return false;
-    return viewFilter === "cancelled" ? o.status === "CANCELLED" : o.status !== "CANCELLED";
-  });
+  function updateOrderInList() {
+    loadOrders();
+  }
 
-  function updateOrderInList(updatedOrder) {
-    setOrders((prev) => prev.map((o) => (o.id === updatedOrder.id ? updatedOrder : o)));
+  // Closing (archiving) an order moves it out of the current view.
+  function closeReviewAndReload() {
+    setReviewOrder(null);
+    loadOrders();
   }
 
   // Keep the open review dialog + the list row in sync after a quote /
   // customer-response / cliche / send-to-production action, without closing it
   function applyOrderUpdate(updatedOrder) {
     setReviewOrder(updatedOrder);
-    updateOrderInList(updatedOrder);
+    updateOrder(updatedOrder);
   }
 
   function openReviewModal(o) {
     setReviewOrder(o);
-    setApprovedTotal(
-      o.proposedTotal || o.total
-        ? parseFloat(o.proposedTotal || o.total).toFixed(2)
-        : "",
-    );
+    setLineTotals(initialLineTotals(o));
     setRemarks("");
     setMaterialSources({});
   }
@@ -138,7 +141,7 @@ export default function ManagerDashboard() {
     try {
       await api.post(`/orders/${reviewOrder.id}/approve`, {
         action,
-        approvedTotal: action === "APPROVE" ? approvedTotal || undefined : undefined,
+        lineTotals: action === "APPROVE" ? lineTotals : undefined,
         remarks: remarks.trim() || undefined,
         materialSources: action === "APPROVE" ? materialSources : undefined,
       });
@@ -160,29 +163,29 @@ export default function ManagerDashboard() {
   const kpiCards = [
     {
       title: "Pending Approvals",
-      value: pendingApprovals.length,
+      value: counts.PENDING_APPROVAL ?? 0,
       subtitle: "Awaiting manager review",
       icon: Clock,
       color: "bg-amber-500/15 text-amber-600 dark:text-amber-400",
     },
     {
       title: "Ready for Work",
-      value: orders.filter((o) => o.status === "READY_FOR_WORK").length,
+      value: counts.READY_FOR_WORK ?? 0,
       subtitle: "Available for workers",
       icon: ShoppingBag,
       color: "bg-blue-500/15 text-blue-600 dark:text-blue-400",
     },
     {
       title: "In Progress Orders",
-      value: orders.filter((o) => ["IN_PROGRESS", "RUNNING"].includes(o.status)).length,
+      value: (counts.IN_PROGRESS ?? 0) + (counts.RUNNING ?? 0),
       subtitle: "Active production",
       icon: Factory,
       color: "bg-purple-500/15 text-purple-600 dark:text-purple-400",
     },
     {
       title: "Total Orders",
-      value: orders.length,
-      subtitle: "All order proposals",
+      value: Object.values(counts).reduce((sum, n) => sum + n, 0),
+      subtitle: "All live orders (not archived)",
       icon: TrendingUp,
       color: "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400",
     },
@@ -190,17 +193,17 @@ export default function ManagerDashboard() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h1 className="text-2xl font-bold text-foreground">Manager Dashboard</h1>
-          <p className="text-muted-foreground">Review commercial sales proposals and monitor orders</p>
-        </div>
-        <Button asChild className="shrink-0">
-          <Link href="/dashboard/manager/orders/new">
-            <Plus className="h-4 w-4 mr-2" /> New Order Proposal
-          </Link>
-        </Button>
-      </div>
+      <PageHeader
+        title="Manager Dashboard"
+        description="Review commercial sales proposals and monitor orders"
+        actions={
+          <Button asChild size="sm">
+            <Link href="/dashboard/manager/orders/new">
+              <Plus className="h-4 w-4" /> New Order Proposal
+            </Link>
+          </Button>
+        }
+      />
 
       <FactoryGlueAlert />
 
@@ -266,7 +269,7 @@ export default function ManagerDashboard() {
                       <Button
                         size="sm"
                         onClick={() => openReviewModal(o)}
-                        className="bg-amber-600 hover:bg-amber-700 text-white text-xs"
+                       
                       >
                         Review Proposal &rarr;
                       </Button>
@@ -279,24 +282,14 @@ export default function ManagerDashboard() {
         </Card>
       )}
 
-      {/* Active / Cancelled / Archived */}
-      <div className="flex items-center gap-2">
-        {[
-          { key: "active", label: "Active" },
-          { key: "cancelled", label: "Cancelled" },
-          { key: "archived", label: "Archived" },
-        ].map((v) => (
-          <Button
-            key={v.key}
-            variant={viewFilter === v.key ? "default" : "outline"}
-            size="sm"
-            onClick={() => setViewFilter(v.key)}
-            className="text-xs"
-          >
-            {v.label}
-          </Button>
-        ))}
-      </div>
+      <OrdersListToolbar
+        view={viewFilter}
+        onViewChange={setViewFilter}
+        status={statusFilter}
+        onStatusChange={setStatusFilter}
+        search={searchQuery}
+        onSearchChange={setSearchQuery}
+      />
 
       {/* Main Orders Table */}
       <Card>
@@ -343,11 +336,7 @@ export default function ManagerDashboard() {
                   >
                     <TableCell className="font-mono font-medium pt-4">
                       {o.orderNo}
-                      {o.priority && o.priority !== "NORMAL" && (
-                        <Badge className="ml-1 text-[10px] bg-amber-500/20 text-amber-800 dark:text-amber-300">
-                          {o.priority}
-                        </Badge>
-                      )}
+                      <PriorityBadge priority={o.priority} className="ml-1" />
                     </TableCell>
                     <TableCell className="pt-4">
                       <div className="space-y-0.5">
@@ -385,13 +374,9 @@ export default function ManagerDashboard() {
                       )}
                     </TableCell>
                     <TableCell className="pt-4">
-                      <Badge variant="outline" className={cn("font-medium text-xs", STATUS_COLORS[o.status] || "")}>
-                        {o.status}
-                      </Badge>
+                      <OrderStatusBadge order={o} />
                       {o.isArchived && (
-                        <Badge variant="outline" className="ml-1 text-[10px] bg-gray-500/10 text-gray-600 border-gray-400/40">
-                          Archived
-                        </Badge>
+                        <StatusBadge tone="neutral" className="ml-1">Archived</StatusBadge>
                       )}
                     </TableCell>
                     <TableCell className="text-right pt-4 space-x-1" onClick={(e) => e.stopPropagation()}>
@@ -399,7 +384,7 @@ export default function ManagerDashboard() {
                         <Button
                           size="sm"
                           onClick={() => openReviewModal(o)}
-                          className="bg-amber-600 hover:bg-amber-700 text-white text-xs h-8"
+                         
                         >
                           Review
                         </Button>
@@ -408,15 +393,14 @@ export default function ManagerDashboard() {
                           variant="ghost"
                           size="sm"
                           onClick={() => openReviewModal(o)}
-                          className="h-8 text-xs"
                         >
-                          <Eye className="h-4 w-4 mr-1" /> View
+                          <Eye className="h-4 w-4" /> View
                         </Button>
                       )}
                       {EDITABLE_ORDER_STATUSES.includes(o.status) && (
-                        <Button variant="outline" size="sm" asChild className="h-8 text-xs border-primary/40 text-primary">
+                        <Button variant="outline" size="sm" asChild>
                           <Link href={`/dashboard/manager/orders/${o.id}/edit`}>
-                            <Edit className="h-4 w-4 mr-1" /> Edit
+                            <Edit className="h-4 w-4" /> Edit
                           </Link>
                         </Button>
                       )}
@@ -429,6 +413,7 @@ export default function ManagerDashboard() {
           </Table>
         </CardContent>
       </Card>
+      {pagination && <PaginationBar {...pagination} loading={loading} onPage={setPage} onPageSize={setPageSize} />}
 
       {/* Review & Approval Modal */}
       <Dialog open={!!reviewOrder} onOpenChange={() => setReviewOrder(null)}>
@@ -446,9 +431,7 @@ export default function ManagerDashboard() {
                       <strong>{reviewOrder.salesRepUser?.name || reviewOrder.salesRep}</strong>
                     </p>
                   </div>
-                  <Badge variant="outline" className={cn(STATUS_COLORS[reviewOrder.status])}>
-                    {reviewOrder.status}
-                  </Badge>
+                  <OrderStatusBadge order={reviewOrder} />
                 </div>
               </DialogHeader>
 
@@ -473,7 +456,8 @@ export default function ManagerDashboard() {
                           <span>Paper Color: <strong>{l.paperColor || "White"}</strong></span>
                           <span>Paper Type: <strong>{l.paperType || "Virgin"}</strong></span>
                           <span>Colors: <strong>{l.colorCount ?? 0} Print Color(s)</strong></span>
-                          <span>Handle: <strong>{l.withHandle ? "Yes" : "No"}</strong></span>
+                          <span>Handle: <strong>{handleLabel(l)}</strong></span>
+                          <span>Paper: <strong>{l.paperGsm} gsm</strong></span>
                           {(() => {
                             const bagWeight = matchedRollBagWeight(l);
                             return bagWeight ? (
@@ -527,18 +511,9 @@ export default function ManagerDashboard() {
                         Original quote proposed by sales rep is preserved in history.
                       </p>
                     </div>
-
-                    <FormField label="Manager Approved Price (KWD)" hint="Change it to revise the price — the customer quote shows the difference as a price adjustment.">
-                      <Input
-                        type="number"
-                        min="0"
-                        step="0.01"
-                        value={approvedTotal}
-                        onChange={(e) => setApprovedTotal(e.target.value)}
-                        placeholder="Approved commercial total"
-                        className="font-mono font-bold text-emerald-700 dark:text-emerald-400 bg-background"
-                      />
-                    </FormField>
+                    <div className="sm:col-span-2">
+                      <LinePriceReview order={reviewOrder} value={lineTotals} onChange={setLineTotals} />
+                    </div>
                   </div>
 
                   <FormField label="Manager Remarks / Approval Notes">
@@ -557,8 +532,16 @@ export default function ManagerDashboard() {
                 )}
 
                 {/* Quote sent → customer response → clichés → send to production */}
-                <CustomerQuoteSection order={reviewOrder} onUpdate={applyOrderUpdate} />
+                <CustomerQuoteSection
+                  order={reviewOrder}
+                  onUpdate={applyOrderUpdate}
+                  canMakeOffer
+                  editHref={`/dashboard/manager/orders/${reviewOrder.id}/edit`}
+                  onClosed={closeReviewAndReload}
+                />
                 <OrderBillingSummary order={reviewOrder} base="/dashboard/manager" canCreateDelivery />
+
+                <OrderTimeline orderId={reviewOrder.id} refreshKey={reviewOrder.updatedAt} />
 
                 {/* Approval History Trail */}
                 <div>
@@ -595,7 +578,7 @@ export default function ManagerDashboard() {
                     onClick={() => handleApproveOrReject("REJECT")}
                     disabled={submittingReview}
                   >
-                    <XCircle className="h-4 w-4 mr-2" /> Reject Proposal
+                    <XCircle className="h-4 w-4" /> Reject Proposal
                   </Button>
                   <div className="flex items-center gap-2">
                     <Button variant="outline" onClick={() => setReviewOrder(null)}>
@@ -604,12 +587,11 @@ export default function ManagerDashboard() {
                     <Button
                       onClick={() => handleApproveOrReject("APPROVE")}
                       disabled={submittingReview}
-                      className="bg-emerald-600 hover:bg-emerald-700 text-white"
                     >
                       {submittingReview ? (
-                        <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                        <Loader2 className="h-4 w-4 animate-spin" />
                       ) : (
-                        <CheckCircle2 className="h-4 w-4 mr-2" />
+                        <CheckCircle2 className="h-4 w-4" />
                       )}
                       Approve Order
                     </Button>

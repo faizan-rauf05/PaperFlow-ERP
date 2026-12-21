@@ -1,11 +1,18 @@
-"use client";
+'use client'
 
-import { SessionProvider } from "next-auth/react";
+import { DashboardShell } from '@/components/layout'
+import { ClipboardList, Contact, LayoutDashboard } from 'lucide-react'
+
+const navigation = [
+  { name: 'Dashboard', href: '/dashboard/sales', icon: LayoutDashboard, group: 'Workspace' },
+  { name: 'Customers', href: '/dashboard/sales/customers', icon: Contact, group: 'Workspace' },
+  { name: 'Orders', href: '/dashboard/sales/orders', icon: ClipboardList, group: 'Workspace' },
+]
 
 export default function SalesLayout({ children }) {
   return (
-    <SessionProvider>
-      <div className="min-h-screen bg-muted/30 p-4 sm:p-6">{children}</div>
-    </SessionProvider>
-  );
+    <DashboardShell navigation={navigation} userRole="sales">
+      {children}
+    </DashboardShell>
+  )
 }

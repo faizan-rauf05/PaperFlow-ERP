@@ -6,6 +6,7 @@ import { EXPIRY_WARNING_DAYS } from "@/lib/employees";
 import { getHrDashboard } from "@/lib/services/employee.service";
 import { RefreshButton } from "@/components/dashboard/refresh-button";
 import { cn } from "@/lib/utils";
+import { toneClass } from "@/lib/status-tones";
 
 const EMPLOYEES_HREF = "/dashboard/hr/employees";
 
@@ -80,8 +81,8 @@ export async function HrDashboardContent() {
                         variant="outline"
                         className={cn(
                           x.daysLeft < 0
-                            ? "bg-destructive/15 text-destructive"
-                            : "bg-amber-500/15 text-amber-800 dark:text-amber-300",
+                            ? toneClass("danger")
+                            : toneClass("attention"),
                         )}
                       >
                         {expiryLabel(x.daysLeft)}

@@ -1,9 +1,16 @@
 "use client";
 
+import { PaginationBar } from "@/components/shared/pagination-bar";
+import { useClientPaging } from "@/hooks/use-page-size";
 import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
-import { Plus, Pencil, Loader2, Search, X, ChevronDown, ChevronRight, ChevronsUp, ChevronsUpDown, Filter } from "lucide-react";
+import { Plus, Pencil, Loader2, ChevronDown, ChevronRight, ChevronsUp, ChevronsUpDown } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { PageHeader } from "@/components/shared/page-header";
+import { ListToolbar } from "@/components/shared/list-controls";
+import { SearchInput } from "@/components/shared/search-input";
+import { StatusBadge } from "@/components/shared/status-badge";
+import { useUrlSearch } from "@/hooks/use-url-search";
 import {
   Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
 } from "@/components/ui/table";
@@ -24,11 +31,12 @@ import { STAGE_PIPELINE, getStageLabel } from "@/lib/production-constants";
 import { formatDateTime } from "@/lib/utils";
 import { cn } from "@/lib/utils";
 
-const STATUS_COLORS = {
-  ACTIVE: "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30",
-  DOWN: "bg-destructive/15 text-destructive border-destructive/30",
-  MAINTENANCE: "bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/30",
-  INACTIVE: "bg-muted text-muted-foreground border-border",
+/** Machine status: label and colour (lib/status-tones.js). */
+const MACHINE_STATUS_META = {
+  ACTIVE: { label: "Active", tone: "success" },
+  MAINTENANCE: { label: "Maintenance", tone: "attention" },
+  DOWN: { label: "Down", tone: "danger" },
+  INACTIVE: { label: "Inactive", tone: "neutral" },
 };
 
 const emptyForm = { machineCode: "", name: "", stageType: "PRINTING", status: "ACTIVE" };
@@ -45,11 +53,10 @@ export default function MachinesPage() {
   const [downtime, setDowntime] = useState([]);
 
   // Search & Filter State
-  const [searchQuery, setSearchQuery] = useState("");
+  const [searchQuery, setSearchQuery] = useUrlSearch();
   const [statusFilter, setStatusFilter] = useState("ALL");
   const [stageFilter, setStageFilter] = useState("ALL");
   const [collapsedGroups, setCollapsedGroups] = useState({});
-  const [groupViewState, setGroupViewState] = useState("expanded");
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -139,10 +146,12 @@ export default function MachinesPage() {
     return list;
   }, [machines, statusFilter, stageFilter, searchQuery]);
 
+  const { rows: pageMachines, bar } = useClientPaging(filteredMachines, `${statusFilter}|${stageFilter}|${searchQuery.trim()}`);
+
   const groupedMachines = useMemo(() => {
     const groupsMap = new Map();
 
-    for (const m of filteredMachines) {
+    for (const m of pageMachines) {
       const key = m.stageType || "OTHER";
       const label = getStageLabel(key);
       if (!groupsMap.has(key)) {
@@ -152,19 +161,17 @@ export default function MachinesPage() {
     }
 
     return Array.from(groupsMap.values());
-  }, [filteredMachines]);
+  }, [pageMachines]);
 
   const toggleGroup = useCallback((groupKey) => {
     setCollapsedGroups((prev) => ({
       ...prev,
       [groupKey]: !prev[groupKey],
     }));
-    setGroupViewState("custom");
   }, []);
 
   const handleExpandAll = useCallback(() => {
     setCollapsedGroups({});
-    setGroupViewState("expanded");
   }, []);
 
   const handleCollapseAll = useCallback(() => {
@@ -173,110 +180,56 @@ export default function MachinesPage() {
       collapsed[group.key] = true;
     }
     setCollapsedGroups(collapsed);
-    setGroupViewState("collapsed");
   }, [groupedMachines]);
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h1 className="text-2xl font-bold">Machines</h1>
-          <p className="text-muted-foreground">Production equipment grouped by stage and downtime tracking</p>
-        </div>
-        <Button onClick={openCreate} className="shrink-0">
-          <Plus className="h-4 w-4 mr-2" />Add Machine
+      <PageHeader
+        title="Machines"
+        description="Production equipment grouped by stage and downtime tracking"
+        actions={
+          <Button size="sm" onClick={openCreate}>
+            <Plus className="h-4 w-4" /> Add Machine
+          </Button>
+        }
+      />
+
+      <ListToolbar>
+        <Select value={stageFilter} onValueChange={setStageFilter}>
+          <SelectTrigger className="w-full sm:w-44" aria-label="Stage">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="ALL">All stages</SelectItem>
+            {STAGE_PIPELINE.map((s) => (
+              <SelectItem key={s.stageType} value={s.stageType}>{s.label}</SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        <Select value={statusFilter} onValueChange={setStatusFilter}>
+          <SelectTrigger className="w-full sm:w-44" aria-label="Status">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="ALL">All statuses</SelectItem>
+            {MACHINE_STATUSES.map((s) => (
+              <SelectItem key={s} value={s}>{MACHINE_STATUS_META[s].label}</SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        <Button variant="outline" size="sm" onClick={handleExpandAll}>
+          <ChevronsUpDown className="h-4 w-4" /> Expand all
         </Button>
-      </div>
-
-      {/* Controls Bar */}
-      <div className="space-y-3">
-        <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-          {/* Live Search */}
-          <div className="relative flex-1 max-w-sm">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-            <Input
-              placeholder="Search by code, machine name, stage..."
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              className="pl-9 pr-8"
-            />
-            {searchQuery && (
-              <button
-                type="button"
-                onClick={() => setSearchQuery("")}
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            )}
-          </div>
-
-          <div className="flex flex-wrap items-center gap-3">
-            {/* Expand / Collapse Switch */}
-            <div className="flex items-center gap-0.5 bg-muted/60 p-1 rounded-md border shadow-2xs h-9">
-              <button
-                type="button"
-                onClick={handleExpandAll}
-                className={cn(
-                  "flex items-center gap-1.5 px-2.5 py-1 rounded text-xs font-medium transition-all select-none cursor-pointer",
-                  groupViewState === "expanded"
-                    ? "bg-background text-primary font-semibold shadow-xs ring-1 ring-border"
-                    : "text-muted-foreground hover:text-foreground hover:bg-background/60",
-                )}
-              >
-                <ChevronsUpDown className="h-3.5 w-3.5 text-primary" />
-                <span>Expand All</span>
-              </button>
-              <div className="h-4 w-px bg-border/70 my-auto" />
-              <button
-                type="button"
-                onClick={handleCollapseAll}
-                className={cn(
-                  "flex items-center gap-1.5 px-2.5 py-1 rounded text-xs font-medium transition-all select-none cursor-pointer",
-                  groupViewState === "collapsed"
-                    ? "bg-background text-primary font-semibold shadow-xs ring-1 ring-border"
-                    : "text-muted-foreground hover:text-foreground hover:bg-background/60",
-                )}
-              >
-                <ChevronsUp className="h-3.5 w-3.5 text-primary" />
-                <span>Collapse All</span>
-              </button>
-            </div>
-
-            {/* Stage Filter */}
-            <div className="flex items-center gap-1.5">
-              <span className="text-xs font-medium text-muted-foreground whitespace-nowrap">Stage:</span>
-              <Select value={stageFilter} onValueChange={setStageFilter}>
-                <SelectTrigger className="w-[155px] h-9 text-xs">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="ALL">All Stages</SelectItem>
-                  {STAGE_PIPELINE.map((s) => (
-                    <SelectItem key={s.stageType} value={s.stageType}>{s.label}</SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-
-            {/* Status Filter */}
-            <div className="flex items-center gap-1.5">
-              <span className="text-xs font-medium text-muted-foreground whitespace-nowrap">Status:</span>
-              <Select value={statusFilter} onValueChange={setStatusFilter}>
-                <SelectTrigger className="w-[135px] h-9 text-xs">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="ALL">All Statuses</SelectItem>
-                  {MACHINE_STATUSES.map((s) => (
-                    <SelectItem key={s} value={s}>{s}</SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-          </div>
-        </div>
-      </div>
+        <Button variant="outline" size="sm" onClick={handleCollapseAll}>
+          <ChevronsUp className="h-4 w-4" /> Collapse all
+        </Button>
+        <SearchInput
+          value={searchQuery}
+          onChange={setSearchQuery}
+          placeholder="Search machines by code, name or stage…"
+          label="Search machines"
+        />
+      </ListToolbar>
 
       <div className="rounded-lg border">
         <Table>
@@ -333,9 +286,7 @@ export default function MachinesPage() {
                           <TableCell className="font-medium">{m.name}</TableCell>
                           <TableCell>{getStageLabel(m.stageType)}</TableCell>
                           <TableCell>
-                            <Badge variant="outline" className={STATUS_COLORS[m.status] || ""}>
-                              {m.status}
-                            </Badge>
+                            <StatusBadge tone={MACHINE_STATUS_META[m.status]?.tone}>{MACHINE_STATUS_META[m.status]?.label ?? m.status}</StatusBadge>
                           </TableCell>
                           <TableCell className="text-right space-x-1">
                             <Button variant="ghost" size="sm" onClick={() => { setDowntimeMachine(m); loadDowntime(m.id); }}>Downtime</Button>
@@ -350,6 +301,7 @@ export default function MachinesPage() {
           </TableBody>
         </Table>
       </div>
+      <PaginationBar {...bar} />
 
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
         <DialogContent>
@@ -374,7 +326,7 @@ export default function MachinesPage() {
                 <Select value={form.status} onValueChange={(v) => patchForm("status", v)}>
                   <SelectTrigger><SelectValue /></SelectTrigger>
                   <SelectContent>
-                    {MACHINE_STATUSES.map((s) => <SelectItem key={s} value={s}>{s}</SelectItem>)}
+                    {MACHINE_STATUSES.map((s) => <SelectItem key={s} value={s}>{MACHINE_STATUS_META[s].label}</SelectItem>)}
                   </SelectContent>
                 </Select>
               </FormField>
@@ -383,7 +335,7 @@ export default function MachinesPage() {
           <DialogFooter>
             <Button variant="outline" onClick={() => setDialogOpen(false)}>Cancel</Button>
             <Button onClick={handleSave} disabled={saving}>
-              {saving && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}Save
+              {saving && <Loader2 className="h-4 w-4 animate-spin" />}Save
             </Button>
           </DialogFooter>
         </DialogContent>

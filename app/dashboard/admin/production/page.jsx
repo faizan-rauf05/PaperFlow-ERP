@@ -38,76 +38,59 @@ import {
 } from "@/components/ui/dialog";
 import { FormField } from "@/components/ui/form-field";
 import { CustomerQuoteSection } from "@/components/orders/customer-quote-section";
+import { OrderTimeline } from "@/components/orders/order-timeline";
+import { LinePriceReview, initialLineTotals } from "@/components/orders/line-price-review";
 import { OrderBillingSummary } from "@/components/billing/order-billing-summary";
-import { bagSizeLabel } from "@/lib/order-labels";
+import { bagSizeLabel, handleLabel } from "@/lib/order-labels";
 import { bagWeightLabel, formatWeight, matchedRollBagWeight } from "@/lib/paper-sizing";
 import { MaterialSourcingSection } from "@/components/orders/material-sourcing-section";
 import { EDITABLE_ORDER_STATUSES } from "@/lib/validations/sales-order";
 import { OrderRowActions } from "@/components/orders/order-row-actions";
 import { OrderLineMaterialsDialog } from "@/components/orders/order-line-materials-dialog";
 import { toast } from "sonner";
+import { PaginationBar } from "@/components/shared/pagination-bar";
+import { usePagedOrders } from "@/hooks/use-paged-orders";
+import { PageHeader } from "@/components/shared/page-header";
+import { OrdersListToolbar } from "@/components/orders/orders-list-toolbar";
 import api, { getApiErrorMessage } from "@/lib/api/client";
-import { ORDER_STATUS_COLORS, getOrderLineProgressRows } from "@/lib/order-progress";
+import { getOrderLineProgressRows } from "@/lib/order-progress";
 import { cn, formatDateTime } from "@/lib/utils";
 import { formatKWD } from "@/lib/currency";
-
-const STATUS_COLORS = {
-  ...ORDER_STATUS_COLORS,
-  DRAFT: "bg-gray-500/10 text-gray-700 dark:text-gray-300 border-gray-400/40",
-  PENDING_APPROVAL: "bg-amber-500/15 text-amber-800 dark:text-amber-300 border-amber-500/40 font-semibold",
-  APPROVED: "bg-emerald-500/15 text-emerald-800 dark:text-emerald-300 border-emerald-500/40 font-semibold",
-  PENDING_CUSTOMER_APPROVAL: "bg-violet-500/15 text-violet-800 dark:text-violet-300 border-violet-500/40 font-semibold",
-  CUSTOMER_APPROVED: "bg-teal-500/15 text-teal-800 dark:text-teal-300 border-teal-500/40 font-semibold",
-  READY_FOR_WORK: "bg-blue-500/15 text-blue-800 dark:text-blue-300 border-blue-500/40 font-semibold",
-  REJECTED: "bg-destructive/15 text-destructive border-destructive/40 font-semibold",
-};
+import { OrderStatusBadge, PriorityBadge, StatusBadge } from "@/components/shared/status-badge";
 
 export default function AdminProductionOrdersPage() {
   const router = useRouter();
-  const [orders, setOrders] = useState([]);
-  const [loading, setLoading] = useState(true);
   const [viewFilter, setViewFilter] = useState("active"); // "active" | "cancelled" | "archived"
+  const [statusFilter, setStatusFilter] = useState("ALL");
+  const [searchQuery, setSearchQuery] = useState("");
 
   // Review / Approval Modal State
   const [reviewOrder, setReviewOrder] = useState(null);
   const [materialsDialogLine, setMaterialsDialogLine] = useState(null);
-  const [approvedTotal, setApprovedTotal] = useState("");
+  const [lineTotals, setLineTotals] = useState({});
   const [remarks, setRemarks] = useState("");
   const [submittingReview, setSubmittingReview] = useState(false);
   const [materialSources, setMaterialSources] = useState({});
 
-  const loadData = useCallback(async () => {
-    setLoading(true);
-    try {
-      const { data } = await api.get("/orders");
-      setOrders(data.orders || []);
-    } catch (e) {
-      toast.error(getApiErrorMessage(e));
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    loadData();
-  }, [loadData]);
-
-  const pendingApprovals = orders.filter((o) => o.status === "PENDING_APPROVAL");
-
-  // Three-way partition: archived hides an order regardless of status.
-  const viewFilteredOrders = orders.filter((o) => {
-    if (viewFilter === "archived") return o.isArchived;
-    if (o.isArchived) return false;
-    return viewFilter === "cancelled" ? o.status === "CANCELLED" : o.status !== "CANCELLED";
+  const {
+    orders: viewFilteredOrders,
+    pending: pendingApprovals,
+    pagination,
+    loading,
+    reload: loadData,
+    updateOrder,
+    setPage,
+    setPageSize,
+  } = usePagedOrders({
+    view: viewFilter,
+    status: viewFilter === "active" && statusFilter !== "ALL" ? statusFilter : "",
+    search: searchQuery,
+    withPending: true,
   });
 
   function openReviewModal(o) {
     setReviewOrder(o);
-    setApprovedTotal(
-      o.proposedTotal || o.total
-        ? parseFloat(o.proposedTotal || o.total).toFixed(2)
-        : "",
-    );
+    setLineTotals(initialLineTotals(o));
     setRemarks("");
     setMaterialSources({});
   }
@@ -116,12 +99,18 @@ export default function AdminProductionOrdersPage() {
   // Quote Approval / cliche / send-to-production action, without closing it
   function applyOrderUpdate(updatedOrder) {
     setReviewOrder(updatedOrder);
-    setOrders((prev) => prev.map((o) => (o.id === updatedOrder.id ? updatedOrder : o)));
+    updateOrder(updatedOrder);
+  }
+
+  // Closing (archiving) an order moves it out of the current view.
+  function closeReviewAndReload() {
+    setReviewOrder(null);
+    loadData();
   }
 
   // Row-menu actions (archive/cancel) fire with no dialog open.
-  function updateOrderInList(updatedOrder) {
-    setOrders((prev) => prev.map((o) => (o.id === updatedOrder.id ? updatedOrder : o)));
+  function updateOrderInList() {
+    loadData();
   }
 
   async function handleApproveOrReject(action) {
@@ -135,7 +124,7 @@ export default function AdminProductionOrdersPage() {
     try {
       await api.post(`/orders/${reviewOrder.id}/approve`, {
         action,
-        approvedTotal: action === "APPROVE" ? approvedTotal || undefined : undefined,
+        lineTotals: action === "APPROVE" ? lineTotals : undefined,
         remarks: remarks.trim() || undefined,
         materialSources: action === "APPROVE" ? materialSources : undefined,
       });
@@ -156,19 +145,17 @@ export default function AdminProductionOrdersPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between border-b pb-4">
-        <div>
-          <h1 className="text-2xl font-bold">Sales Orders</h1>
-          <p className="text-muted-foreground text-sm">
-            Manage paper bag sales proposals, review commercial pricing, and assign orders
-          </p>
-        </div>
-        <Button asChild className="shrink-0">
-          <Link href="/dashboard/admin/production/new">
-            <Plus className="h-4 w-4 mr-2" /> New Order Proposal
-          </Link>
-        </Button>
-      </div>
+      <PageHeader
+        title="Sales Orders"
+        description="Manage paper bag sales proposals, review commercial pricing, and assign orders"
+        actions={
+          <Button asChild size="sm">
+            <Link href="/dashboard/admin/production/new">
+              <Plus className="h-4 w-4" /> New Order Proposal
+            </Link>
+          </Button>
+        }
+      />
 
       {/* Pending Approvals Queue */}
       {pendingApprovals.length > 0 && (
@@ -208,7 +195,7 @@ export default function AdminProductionOrdersPage() {
                       <Button
                         size="sm"
                         onClick={() => openReviewModal(o)}
-                        className="bg-amber-600 hover:bg-amber-700 text-white text-xs"
+                       
                       >
                         Review Proposal &rarr;
                       </Button>
@@ -221,24 +208,14 @@ export default function AdminProductionOrdersPage() {
         </Card>
       )}
 
-      {/* Active / Cancelled / Archived */}
-      <div className="flex items-center gap-2">
-        {[
-          { key: "active", label: "Active" },
-          { key: "cancelled", label: "Cancelled" },
-          { key: "archived", label: "Archived" },
-        ].map((v) => (
-          <Button
-            key={v.key}
-            variant={viewFilter === v.key ? "default" : "outline"}
-            size="sm"
-            onClick={() => setViewFilter(v.key)}
-            className="text-xs"
-          >
-            {v.label}
-          </Button>
-        ))}
-      </div>
+      <OrdersListToolbar
+        view={viewFilter}
+        onViewChange={setViewFilter}
+        status={statusFilter}
+        onStatusChange={setStatusFilter}
+        search={searchQuery}
+        onSearchChange={setSearchQuery}
+      />
 
       {/* Main Orders Table */}
       <Card>
@@ -276,11 +253,7 @@ export default function AdminProductionOrdersPage() {
                   >
                     <TableCell className="font-mono font-medium pt-4">
                       {o.orderNo}
-                      {o.priority && o.priority !== "NORMAL" && (
-                        <Badge className="ml-1 text-[10px] bg-amber-500/20 text-amber-800 dark:text-amber-300">
-                          {o.priority}
-                        </Badge>
-                      )}
+                      <PriorityBadge priority={o.priority} className="ml-1" />
                     </TableCell>
                     <TableCell className="pt-4">
                       <div className="space-y-0.5">
@@ -318,13 +291,9 @@ export default function AdminProductionOrdersPage() {
                       )}
                     </TableCell>
                     <TableCell className="pt-4">
-                      <Badge variant="outline" className={cn("font-medium text-xs", STATUS_COLORS[o.status] || "")}>
-                        {o.status}
-                      </Badge>
+                      <OrderStatusBadge order={o} />
                       {o.isArchived && (
-                        <Badge variant="outline" className="ml-1 text-[10px] bg-gray-500/10 text-gray-600 border-gray-400/40">
-                          Archived
-                        </Badge>
+                        <StatusBadge tone="neutral" className="ml-1">Archived</StatusBadge>
                       )}
                     </TableCell>
                     <TableCell className="text-right pt-4 space-x-1" onClick={(e) => e.stopPropagation()}>
@@ -332,19 +301,17 @@ export default function AdminProductionOrdersPage() {
                         variant="ghost"
                         size="sm"
                         onClick={() => openReviewModal(o)}
-                        className="h-8 text-xs"
                       >
-                        <Eye className="h-4 w-4 mr-1" /> Review
+                        <Eye className="h-4 w-4" /> Review
                       </Button>
                       {EDITABLE_ORDER_STATUSES.includes(o.status) && (
                         <Button
                           variant="outline"
                           size="sm"
                           asChild
-                          className="h-8 text-xs border-primary/40 text-primary"
                         >
                           <Link href={`/dashboard/admin/production/${o.id}/edit`}>
-                            <Edit className="h-4 w-4 mr-1" /> Edit
+                            <Edit className="h-4 w-4" /> Edit
                           </Link>
                         </Button>
                       )}
@@ -357,6 +324,7 @@ export default function AdminProductionOrdersPage() {
           </Table>
         </CardContent>
       </Card>
+      {pagination && <PaginationBar {...pagination} loading={loading} onPage={setPage} onPageSize={setPageSize} />}
 
       {/* Review Modal */}
       <Dialog open={!!reviewOrder} onOpenChange={() => setReviewOrder(null)}>
@@ -374,9 +342,7 @@ export default function AdminProductionOrdersPage() {
                       <strong>{reviewOrder.salesRepUser?.name || reviewOrder.salesRep}</strong>
                     </p>
                   </div>
-                  <Badge variant="outline" className={cn(STATUS_COLORS[reviewOrder.status])}>
-                    {reviewOrder.status}
-                  </Badge>
+                  <OrderStatusBadge order={reviewOrder} />
                 </div>
               </DialogHeader>
 
@@ -407,7 +373,8 @@ export default function AdminProductionOrdersPage() {
                           <span>Paper Color: <strong>{l.paperColor || "White"}</strong></span>
                           <span>Paper Type: <strong>{l.paperType || "Virgin"}</strong></span>
                           <span>Colors: <strong>{l.colorCount ?? 0} Print Color(s)</strong></span>
-                          <span>Handle: <strong>{l.withHandle ? "Yes" : "No"}</strong></span>
+                          <span>Handle: <strong>{handleLabel(l)}</strong></span>
+                          <span>Paper: <strong>{l.paperGsm} gsm</strong></span>
                           {(() => {
                             const bagWeight = matchedRollBagWeight(l);
                             return bagWeight ? (
@@ -511,18 +478,9 @@ export default function AdminProductionOrdersPage() {
                           )}
                         </p>
                       </div>
-
-                      <FormField label="Approved Price (KWD)" hint="Change it to revise the price — the customer quote shows the difference as a price adjustment.">
-                        <Input
-                          type="number"
-                          min="0"
-                          step="0.01"
-                          value={approvedTotal}
-                          onChange={(e) => setApprovedTotal(e.target.value)}
-                          placeholder="Approved total"
-                          className="font-mono font-bold text-emerald-700 dark:text-emerald-400 bg-background"
-                        />
-                      </FormField>
+                    <div className="sm:col-span-2">
+                      <LinePriceReview order={reviewOrder} value={lineTotals} onChange={setLineTotals} />
+                    </div>
                     </div>
 
                     <FormField label="Manager/Admin Remarks">
@@ -540,8 +498,15 @@ export default function AdminProductionOrdersPage() {
                   <MaterialSourcingSection orderId={reviewOrder.id} value={materialSources} onChange={setMaterialSources} />
                 )}
 
-                <CustomerQuoteSection order={reviewOrder} onUpdate={applyOrderUpdate} />
+                <CustomerQuoteSection
+                  order={reviewOrder}
+                  onUpdate={applyOrderUpdate}
+                  canMakeOffer
+                  editHref={`/dashboard/admin/production/${reviewOrder.id}/edit`}
+                  onClosed={closeReviewAndReload}
+                />
                 <OrderBillingSummary order={reviewOrder} base="/dashboard/admin" canCreateDelivery canCreateInvoice />
+                <OrderTimeline orderId={reviewOrder.id} refreshKey={reviewOrder.updatedAt} />
               </div>
 
               {reviewOrder.status === "PENDING_APPROVAL" ? (
@@ -552,7 +517,7 @@ export default function AdminProductionOrdersPage() {
                     onClick={() => handleApproveOrReject("REJECT")}
                     disabled={submittingReview}
                   >
-                    <XCircle className="h-4 w-4 mr-2" /> Reject Proposal
+                    <XCircle className="h-4 w-4" /> Reject Proposal
                   </Button>
                   <div className="flex items-center gap-2">
                     <Button variant="outline" onClick={() => setReviewOrder(null)}>
@@ -561,12 +526,11 @@ export default function AdminProductionOrdersPage() {
                     <Button
                       onClick={() => handleApproveOrReject("APPROVE")}
                       disabled={submittingReview}
-                      className="bg-emerald-600 hover:bg-emerald-700 text-white"
                     >
                       {submittingReview ? (
-                        <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                        <Loader2 className="h-4 w-4 animate-spin" />
                       ) : (
-                        <CheckCircle2 className="h-4 w-4 mr-2" />
+                        <CheckCircle2 className="h-4 w-4" />
                       )}
                       Approve Order
                     </Button>

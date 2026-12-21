@@ -16,6 +16,7 @@ import {
   SlidersHorizontal,
   Trash2,
   Warehouse,
+  FileDown,
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -150,7 +151,7 @@ export function MaterialDetail({ role, materialId }) {
         <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
-              <h1 className="text-2xl font-bold">{isPaper ? m.barCode : m.name}</h1>
+              <h1 className="text-page-title">{isPaper ? m.barCode : m.name}</h1>
               <Badge variant="outline">{MATERIAL_TYPE_LABELS[m.materialType]}</Badge>
             </div>
             <p className="text-sm text-muted-foreground">
@@ -159,24 +160,26 @@ export function MaterialDetail({ role, materialId }) {
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
-            {!isPaper && (
+            {!isPaper && !config.readOnly && (
               <Button asChild>
                 <Link href={`${config.receiveHref}?type=${m.materialType}&materialId=${m.id}`}>
                   <PackagePlus className="h-4 w-4" /> Receive More
                 </Link>
               </Button>
             )}
-            <Button variant="secondary" className="border" onClick={() => setMoveOpen(true)}>
-              <ArrowLeftRight className="h-4 w-4" /> Move Stock
-            </Button>
+            {!config.readOnly && (
+              <Button variant="outline" onClick={() => setMoveOpen(true)}>
+                <ArrowLeftRight className="h-4 w-4" /> Move Stock
+              </Button>
+            )}
             {config.canCorrect && (
-              <Button variant="secondary" className="border" onClick={() => setAdjustOpen(true)}>
+              <Button variant="outline" onClick={() => setAdjustOpen(true)}>
                 <SlidersHorizontal className="h-4 w-4" /> Adjust Stock
               </Button>
             )}
             {canEditCatalog && (
               <>
-                <Button variant="secondary" className="border" onClick={() => setEditOpen(true)}>
+                <Button variant="outline" onClick={() => setEditOpen(true)}>
                   <Pencil className="h-4 w-4" /> Edit
                 </Button>
                 <Button variant="ghost" className="text-destructive hover:text-destructive" onClick={() => setConfirmDelete(true)}>
@@ -291,6 +294,7 @@ export function MaterialDetail({ role, materialId }) {
                     <td className="px-4 py-2 font-mono text-xs tabular-nums">{receiptQuantity(r, m.unit)}</td>
                     <td className="px-4 py-2 text-xs">
                       {r.batchNo ? `${r.batchNo}${r.batchDate ? ` · ${new Date(r.batchDate).toLocaleDateString()}` : ""}` : "—"}
+                      {r.supplierInvoiceNo && <p className="text-muted-foreground">Invoice {r.supplierInvoiceNo}</p>}
                     </td>
                     {config.canSeeCost && (
                       <td className="whitespace-nowrap px-4 py-2 text-right font-mono text-xs tabular-nums">
@@ -314,6 +318,11 @@ export function MaterialDetail({ role, materialId }) {
                     </td>
                     <td className="px-4 py-2 text-right">
                       <div className="flex items-center justify-end gap-1">
+                        <Button variant="ghost" size="icon-sm" asChild title="Goods received note (PDF)">
+                          <a href={`/api/inventory/receipts/${r.id}/grn`} target="_blank" rel="noreferrer">
+                            <FileDown className="h-4 w-4" />
+                          </a>
+                        </Button>
                         {r.labelImageUrl && (
                           <Button variant="ghost" size="icon-sm" title="View label photo" onClick={() => setPreviewUrl(r.labelImageUrl)}>
                             <Eye className="h-4 w-4" />

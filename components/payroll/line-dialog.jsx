@@ -233,6 +233,8 @@ export function LineDialog({ line, run, open, onOpenChange, onChanged }) {
           <Row label="Bonus" value={formatKwd(line.bonusTotal)} />
           <Row label="Deductions" value={`- ${formatKwd(line.deductionTotal)}`} />
           <Row strong label="Net pay" value={formatKwd(line.netPay)} />
+          {Number(line.bank) > 0 && <Row label="Paid by bank transfer" value={formatKwd(line.bank)} />}
+          {Number(line.cash) > 0 && <Row label="Paid in cash" value={formatKwd(line.cash)} />}
           {line.paidAt && <Row label="Paid" value={`${shortDate(line.paidAt)} · ${payMethodLabel(line.paymentMethod)}`} />}
         </div>
 
@@ -296,13 +298,14 @@ export function LineDialog({ line, run, open, onOpenChange, onChanged }) {
 
         <section className="space-y-3">
           <h3 className="text-sm font-semibold">Payment</h3>
+          <p className="text-sm text-muted-foreground">Overtime and bonuses are always paid in cash. Salary (basic + allowance − deductions) is paid the way chosen here.</p>
           <div className="flex flex-wrap items-center gap-3">
             <Select
               value={line.paymentMethod}
               disabled={!editable || busy}
               onValueChange={(paymentMethod) => call(() => api.put(`/payroll/lines/${line.id}`, { paymentMethod }))}
             >
-              <SelectTrigger className="w-44" aria-label="Paid by">
+              <SelectTrigger className="w-44" aria-label="Salary paid by">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>

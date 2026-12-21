@@ -1,13 +1,16 @@
 "use client";
 
+import { PaginationBar } from "@/components/shared/pagination-bar";
+import { useClientPaging } from "@/hooks/use-page-size";
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Plus, Search } from "lucide-react";
+import { Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { FilterChips, ListToolbar } from "@/components/shared/list-controls";
+import { SearchInput } from "@/components/shared/search-input";
+import { useDebounced } from "@/hooks/use-debounced";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import {
   EmptyCard,
@@ -36,13 +39,14 @@ export function EmployeesList({ base }) {
   const [tab, setTab] = useState("ACTIVE");
   const [department, setDepartment] = useState(ALL_DEPARTMENTS);
   const [searchInput, setSearchInput] = useState("");
-  const [search, setSearch] = useState("");
+  const search = useDebounced(searchInput.trim());
 
   const params = new URLSearchParams({ view: tab });
   if (department !== ALL_DEPARTMENTS) params.set("department", department);
   if (search) params.set("search", search);
   const { data, error, loading, reload } = useApiData(`/employees?${params}`);
-  const employees = data?.employees ?? [];
+  const allEmployees = data?.employees ?? [];
+  const { rows: employees, bar } = useClientPaging(allEmployees, `${tab}|${department}|${search}`);
 
   return (
     <div className="space-y-6">
@@ -61,16 +65,8 @@ export function EmployeesList({ base }) {
         }
       />
 
-      <div className="flex flex-wrap items-center gap-3">
-        <Tabs value={tab} onValueChange={setTab}>
-          <TabsList>
-            {TABS.map((t) => (
-              <TabsTrigger key={t.value} value={t.value}>
-                {t.label}
-              </TabsTrigger>
-            ))}
-          </TabsList>
-        </Tabs>
+      <ListToolbar>
+        <FilterChips value={tab} onChange={setTab} options={TABS} label="Employee status" />
         <Select value={department} onValueChange={setDepartment}>
           <SelectTrigger className="w-48" aria-label="Department">
             <SelectValue />
@@ -84,24 +80,8 @@ export function EmployeesList({ base }) {
             ))}
           </SelectContent>
         </Select>
-        <form
-          className="relative ml-auto w-full sm:w-72"
-          onSubmit={(e) => {
-            e.preventDefault();
-            setSearch(searchInput.trim());
-          }}
-        >
-          <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
-          <Input
-            value={searchInput}
-            onChange={(e) => setSearchInput(e.target.value)}
-            onBlur={() => setSearch(searchInput.trim())}
-            placeholder="Name, number, job title, Civil ID…"
-            className="pl-8"
-            aria-label="Search employees"
-          />
-        </form>
-      </div>
+        <SearchInput value={searchInput} onChange={setSearchInput} placeholder="Search employees by name, employee #, job title, phone or Civil ID…" label="Search employees" />
+      </ListToolbar>
 
       <ErrorBanner message={error} />
 
@@ -149,6 +129,7 @@ export function EmployeesList({ base }) {
           </Table>
         </div>
       )}
+      <PaginationBar {...bar} />
     </div>
   );
 }

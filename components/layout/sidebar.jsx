@@ -157,7 +157,7 @@ export function Sidebar({ navigation, userRole, userName, isOpen, mobileOpen, on
                 className="w-full justify-start text-sidebar-foreground/70 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
                 onClick={() => onLogout?.()}
               >
-                <LogOut className="h-4 w-4 mr-2" />
+                <LogOut className="h-4 w-4" />
                 Logout
               </Button>
             </div>

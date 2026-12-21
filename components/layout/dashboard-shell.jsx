@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useEffect, createContext, useContext } from 'react'
+import { Suspense, useState, useEffect, createContext, useContext } from 'react'
 import { useRouter } from 'next/navigation'
 import { Sidebar } from './sidebar'
 import { Header } from './header'
@@ -60,7 +60,8 @@ export function DashboardShell({ children, navigation, userRole: roleProp, userN
           />
           <main className="flex-1 overflow-y-auto bg-muted/30">
             <div className="mx-auto w-full max-w-400 p-4 sm:p-6 lg:p-8">
-              {children}
+              {/* Pages read ?q= etc. with useSearchParams, which needs a Suspense boundary. */}
+              <Suspense>{children}</Suspense>
             </div>
           </main>
         </div>

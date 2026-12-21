@@ -1,5 +1,5 @@
 import { Document, Page, View, Text, Image, StyleSheet, renderToBuffer } from "@react-pdf/renderer";
-import { bagSizeLabel } from "@/lib/order-labels";
+import { bagSizeLabel, handleLabel } from "@/lib/order-labels";
 import { PAYMENT_METHOD_LABELS } from "@/lib/billing";
 import { PdfBrand } from "@/lib/pdf/logo";
 import { TermsSection } from "@/lib/pdf/terms-section";
@@ -101,7 +101,7 @@ export function DeliveryNoteDocument({ note }) {
             <View style={s.row} key={l.id}>
               <Text style={col.no}>{l.orderLine.lineNo}</Text>
               <Text style={col.desc}>
-                Paper bags {bagSizeLabel(l.orderLine)} · {l.orderLine.withHandle ? "with handle" : "no handle"} ·{" "}
+                Paper bags {bagSizeLabel(l.orderLine)} · {handleLabel(l.orderLine).toLowerCase()} ·{" "}
                 {l.orderLine.colorCount > 0 ? `${l.orderLine.colorCount}-color print` : "plain"}
               </Text>
               <Text style={col.bags}>{qty(l.bags)}</Text>

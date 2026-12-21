@@ -18,6 +18,7 @@ export async function POST(request, { params }) {
       orderId: id,
       archived,
       userId: authResult.session.user.id,
+      reason: typeof body.reason === "string" ? body.reason : undefined,
     });
 
     return NextResponse.json({ order: serializeModel(order) });

@@ -1,12 +1,13 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { requireWarehouse } from "@/lib/apiAuth";
+import { requireRoles, requireWarehouse } from "@/lib/apiAuth";
 import { serializeModel } from "@/lib/serialize";
 import { supplierSchema } from "@/lib/validations/admin-forms";
 
 export async function GET(request) {
   try {
-    const authResult = await requireWarehouse();
+    // Finance picks a supplier when entering a bill.
+    const authResult = await requireRoles(["WAREHOUSE", "MANAGER", "ADMIN", "FINANCE"]);
     if (authResult.error) {
       return NextResponse.json(authResult.error.body, {
         status: authResult.error.status,

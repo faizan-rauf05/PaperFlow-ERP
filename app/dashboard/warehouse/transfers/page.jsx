@@ -3,15 +3,16 @@
 import { useCallback, useEffect, useState } from "react";
 import { Loader2, Truck, CheckCircle2 } from "lucide-react";
 import { toast } from "sonner";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { FilterChips } from "@/components/shared/list-controls";
 import api, { getApiErrorMessage } from "@/lib/api/client";
 import { formatDateTime } from "@/lib/utils";
 import { UNIT_LABELS, formatQuantity } from "@/lib/material-catalog";
 import { ProofPhotosInput } from "@/components/inventory/proof-photos-input";
+import { PageHeader } from "@/components/shared/page-header";
+import { StatusBadge } from "@/components/shared/status-badge";
 
 function OpenTaskCard({ task, onDone }) {
   const [qty, setQty] = useState(String(Number(task.shortfallQty)));
@@ -86,7 +87,7 @@ function OpenTaskCard({ task, onDone }) {
             </div>
           </div>
           <Button onClick={complete} disabled={submitting}>
-            {submitting ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <Truck className="h-4 w-4 mr-2" />}
+            {submitting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Truck className="h-4 w-4" />}
             Confirm transfer
           </Button>
         </div>
@@ -113,9 +114,9 @@ function CompletedTaskRow({ task }) {
             Proof {i + 1}
           </a>
         ))}
-        <Badge className="bg-emerald-600/90 text-white gap-1">
+        <StatusBadge tone="success">
           <CheckCircle2 className="h-3 w-3" /> Done
-        </Badge>
+        </StatusBadge>
       </div>
     </div>
   );
@@ -146,20 +147,20 @@ export default function WarehouseTransfersPage() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-page-title">Factory Transfers</h1>
-        <p className="text-sm text-muted-foreground">
-          Stock the factory needs: glue below its drum minimum, or anything production used beyond what the factory had on
-          record. Move it from the warehouse and upload a photo as proof.
-        </p>
-      </div>
+      <PageHeader
+        title="Factory Transfers"
+        description="Stock the factory needs: glue below its drum minimum, or anything production used beyond what the factory had on record. Move it from the warehouse and upload a photo as proof."
+      />
 
-      <Tabs value={status} onValueChange={setStatus}>
-        <TabsList>
-          <TabsTrigger value="OPEN">To do</TabsTrigger>
-          <TabsTrigger value="COMPLETED">Completed</TabsTrigger>
-        </TabsList>
-      </Tabs>
+      <FilterChips
+        value={status}
+        onChange={setStatus}
+        label="Transfer status"
+        options={[
+          { value: "OPEN", label: "To do" },
+          { value: "COMPLETED", label: "Completed" },
+        ]}
+      />
 
       {error && (
         <div className="rounded-md border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm text-destructive">

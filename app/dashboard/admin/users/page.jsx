@@ -1,9 +1,10 @@
 "use client";
 
+import { PaginationBar } from "@/components/shared/pagination-bar";
+import { useClientPaging } from "@/hooks/use-page-size";
 import { useCallback, useEffect, useState } from "react";
 import {
   Plus,
-  Search,
   Pencil,
   Key,
   ToggleLeft,
@@ -17,6 +18,10 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { PageHeader } from "@/components/shared/page-header";
+import { ListToolbar } from "@/components/shared/list-controls";
+import { SearchInput } from "@/components/shared/search-input";
+import { useUrlSearch } from "@/hooks/use-url-search";
 import {
   Table,
   TableBody,
@@ -64,6 +69,7 @@ import {
 import { userCreateSchema, userEditSchema } from "@/lib/validations/admin-forms";
 import { validateForm, clearFieldError, firstErrorMessage } from "@/lib/validations/form-utils";
 import { formatDate, formatDateTime, cn } from "@/lib/utils";
+import { StatusBadge } from "@/components/shared/status-badge";
 
 const emptyForm = { name: "", email: "", role: "WORKER", isActive: true, signatureUrl: "" };
 const SIGNATURE_ROLES = ["ADMIN", "MANAGER"];
@@ -166,7 +172,7 @@ function RoleSelect({ value, onValueChange, id = "role", hasError }) {
 export default function UsersPage() {
   const [users, setUsers] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [searchQuery, setSearchQuery] = useState("");
+  const [searchQuery, setSearchQuery] = useUrlSearch();
   const [error, setError] = useState("");
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingUser, setEditingUser] = useState(null);
@@ -179,6 +185,7 @@ export default function UsersPage() {
   const [confirmAction, setConfirmAction] = useState(null);
   const [confirmLoading, setConfirmLoading] = useState(false);
   const [uploadingSignature, setUploadingSignature] = useState(false);
+  const { rows: pageUsers, bar } = useClientPaging(users, searchQuery.trim());
 
   const fetchUsers = useCallback(async (search = "") => {
     setLoading(true);
@@ -361,18 +368,15 @@ export default function UsersPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight">User Management</h1>
-          <p className="text-sm text-muted-foreground">
-            Manage factory accounts and access roles
-          </p>
-        </div>
-        <Button onClick={openAddModal}>
-          <Plus className="mr-2 h-4 w-4" />
-          Add User
-        </Button>
-      </div>
+      <PageHeader
+        title="User Management"
+        description="Manage factory accounts and access roles"
+        actions={
+          <Button size="sm" onClick={openAddModal}>
+            <Plus className="h-4 w-4" /> Add User
+          </Button>
+        }
+      />
 
       {error && (
         <div className="rounded-lg border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm text-destructive">
@@ -380,17 +384,14 @@ export default function UsersPage() {
         </div>
       )}
 
-      <div className="dashboard-panel p-4 sm:p-6">
-        <div className="relative max-w-md">
-          <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-          <Input
-            placeholder="Search by name or email..."
-            className="auth-input pl-10"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-          />
-        </div>
-      </div>
+      <ListToolbar>
+        <SearchInput
+          value={searchQuery}
+          onChange={setSearchQuery}
+          placeholder="Search users by name or email…"
+          label="Search users"
+        />
+      </ListToolbar>
 
       <div className="dashboard-panel overflow-hidden">
         {loading ? (
@@ -413,7 +414,7 @@ export default function UsersPage() {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {users.map((user) => {
+                {pageUsers.map((user) => {
                   const isSelf = user.id === currentUserId;
                   return (
                     <TableRow key={user.id}>
@@ -433,16 +434,9 @@ export default function UsersPage() {
                         </span>
                       </TableCell>
                       <TableCell>
-                        <span
-                          className={cn(
-                            "inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium",
-                            user.isActive
-                              ? "bg-primary/15 text-primary"
-                              : "bg-muted text-muted-foreground",
-                          )}
-                        >
+                        <StatusBadge tone={user.isActive ? "success" : "neutral"}>
                           {user.isActive ? "Active" : "Inactive"}
-                        </span>
+                        </StatusBadge>
                       </TableCell>
                       <TableCell className="text-sm text-muted-foreground whitespace-nowrap">
                         {formatDate(user.createdAt)}
@@ -526,6 +520,7 @@ export default function UsersPage() {
           </p>
         )}
       </div>
+      {!loading && <PaginationBar {...bar} />}
 
       <AlertDialog
         open={Boolean(confirmAction)}
@@ -708,7 +703,7 @@ export default function UsersPage() {
                 <Button onClick={handleSave} disabled={saving}>
                   {saving ? (
                     <>
-                      <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                      <Loader2 className="h-4 w-4 animate-spin" />
                       Saving...
                     </>
                   ) : (

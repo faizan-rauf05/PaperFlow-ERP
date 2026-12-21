@@ -3,7 +3,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { ArrowLeft, Loader2, Plus, Trash2, Upload, X } from "lucide-react";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -32,10 +31,21 @@ import {
 import {
   CLICHE_OWNERSHIP_LABELS,
   CLICHE_SOURCE_LABELS,
+  HANDLE_LABELS,
   clicheDetailsLabel,
   clicheSizeLabel,
   lineNeedsCliche,
 } from "@/lib/order-labels";
+import {
+  clicheCostForLine,
+  clicheDiscountForLine,
+  clicheMatchesLine,
+  clichePriceForLine,
+  clicheSizeForLine,
+} from "@/lib/cliche-pricing";
+import { OrderStatusBadge } from "@/components/shared/status-badge";
+import { OrderTimeline } from "@/components/orders/order-timeline";
+import { currentLineTotal, currentUnitPrice } from "@/lib/order-line-price";
 
 const PAPER_TYPES = [
   { value: "VIRGIN", label: "Virgin Paper" },
@@ -59,21 +69,14 @@ const COLOR_COUNTS = [
 const CLICHE_SOURCE_OPTIONS = Object.entries(CLICHE_SOURCE_LABELS).map(([value, label]) => ({ value, label }));
 const CLICHE_OWNERSHIP_OPTIONS = Object.entries(CLICHE_OWNERSHIP_LABELS).map(([value, label]) => ({ value, label }));
 
+const HANDLE_OPTIONS = Object.entries(HANDLE_LABELS).map(([value, label]) => ({ value, label }));
+
 const PRIORITIES = [
   { value: "LOW", label: "Low" },
   { value: "NORMAL", label: "Normal" },
   { value: "HIGH", label: "High" },
   { value: "URGENT", label: "Urgent" },
 ];
-
-const STATUS_LABELS = {
-  DRAFT: "Draft",
-  PENDING_APPROVAL: "Pending Approval",
-  REJECTED: "Rejected",
-  APPROVED: "Approved",
-  PENDING_CUSTOMER_APPROVAL: "Quote Sent",
-  CUSTOMER_APPROVED: "Customer Approved",
-};
 
 /** Statuses where an edit sends an already-approved order back through approval + a new quote. */
 const PAST_APPROVAL_STATUSES = ["APPROVED", "PENDING_CUSTOMER_APPROVAL", "CUSTOMER_APPROVED"];
@@ -83,21 +86,20 @@ const EMPTY_LINE = {
   heightCm: "",
   baseCm: "",
   quantity: "",
-  withHandle: true,
+  handleType: "TWISTED",
   paperType: "VIRGIN",
   paperColor: "WHITE",
+  paperGsm: "60",
   colorCount: "0",
   unitPrice: "",
   lineTotal: "",
   referenceFiles: [],
   clicheMode: "",
   clicheId: "",
-  clicheHeightCm: "",
-  clicheWidthCm: "",
-  clicheColorCount: "",
   clicheSource: "PURCHASED_NEW",
   clicheOwnership: "COMPANY_OWNED",
-  clicheCost: "",
+  clicheProfitPct: "",
+  clicheDiscount: "",
   clicheNotes: "",
 };
 
@@ -108,6 +110,7 @@ const EMPTY_FORM = {
   deliveryDate: "",
   notes: "",
   discount: "",
+  changeRemarks: "",
   lines: [{ ...EMPTY_LINE }],
 };
 
@@ -124,12 +127,10 @@ function clicheToFormValues(line, orderId) {
   return {
     clicheMode: "NEW",
     clicheId: c.id,
-    clicheHeightCm: numString(c.heightCm),
-    clicheWidthCm: numString(c.widthCm),
-    clicheColorCount: numString(c.colorCount),
     clicheSource: c.source,
     clicheOwnership: c.ownership,
-    clicheCost: numString(c.cost),
+    clicheProfitPct: numString(line.clicheProfitPct),
+    clicheDiscount: numString(line.clicheDiscount),
     clicheNotes: c.notes || "",
   };
 }
@@ -143,6 +144,7 @@ function orderToFormValues(order) {
     deliveryDate: order.deliveryDate ? order.deliveryDate.split("T")[0] : "",
     notes: order.notes || "",
     discount: order.discount && Number(order.discount) > 0 ? numString(order.discount) : "",
+    changeRemarks: "",
     lines: (order.lines || []).map((l) => ({
       ...EMPTY_LINE,
       ...clicheToFormValues(l, order.id),
@@ -150,12 +152,15 @@ function orderToFormValues(order) {
       heightCm: numString(l.heightCm),
       baseCm: numString(l.baseCm),
       quantity: numString(l.quantity),
-      withHandle: Boolean(l.withHandle),
+      handleType: l.handleType || "NONE",
       paperType: l.paperType || "VIRGIN",
       paperColor: l.paperColor || "WHITE",
+      paperGsm: numString(l.paperGsm) || "60",
       colorCount: String(l.colorCount ?? 0),
-      unitPrice: numString(l.unitPrice),
-      lineTotal: l.lineTotal != null ? Number(l.lineTotal).toFixed(2) : "",
+      // Start from the line's current price: an approver's revised price
+      // replaces the proposed one, so the edit doesn't undo it.
+      unitPrice: numString(currentUnitPrice(l)),
+      lineTotal: currentLineTotal(l) != null ? currentLineTotal(l).toFixed(2) : "",
       referenceFiles: Array.isArray(l.referenceFiles)
         ? l.referenceFiles
         : l.fileUrl
@@ -230,13 +235,19 @@ function InputField({ label, required, className, hint, value, onChange, error, 
 
 /**
  * A printed line's cliché: reuse one on file for the customer, or add a new
- * one — purchased for this order (billed to the customer at cost), supplied
- * by the customer, or already owned but not yet on file.
+ * one — purchased for this order (priced from the bag size), supplied by the
+ * customer, or already owned but not yet on file. Its size, colors and cost
+ * follow the bag on the line, so they're shown but never typed.
  */
 function LineClicheFields({ line, bindLine, clicheOptions, clichesLoading, hasCustomer }) {
   const mode = bindLine("clicheMode");
   const picked = bindLine("clicheId");
   const source = line.clicheSource;
+  const size = clicheSizeForLine(line);
+  const cost = clicheCostForLine(line);
+  const price = clichePriceForLine(line);
+  const discount = clicheDiscountForLine(line);
+  const readOnlyValue = (v, suffix = "") => (v == null ? "" : `${v}${suffix}`);
   return (
     <div className="space-y-3 rounded-md border border-dashed p-3">
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -245,7 +256,7 @@ function LineClicheFields({ line, bindLine, clicheOptions, clichesLoading, hasCu
             Cliché (printing plate) <span className="text-destructive">*</span>
           </p>
           <p className="text-xs text-muted-foreground">
-            A newly purchased cliché is billed to the customer at cost and shown on the quote.
+            Sized from the bag. A newly purchased cliché is priced on the quote; an existing one is free.
           </p>
         </div>
         <SegmentedChoice
@@ -264,16 +275,21 @@ function LineClicheFields({ line, bindLine, clicheOptions, clichesLoading, hasCu
       )}
 
       {line.clicheMode === "EXISTING" && (
-        <FormField label="Cliché" required error={picked.error}>
+        <FormField
+          label="Cliché"
+          required
+          error={picked.error}
+          hint={size ? `Showing clichés of ${size.heightCm} × ${size.widthCm} cm — the size this bag needs.` : undefined}
+        >
           <SearchableSelect
             value={line.clicheId}
             onValueChange={picked.onChange}
             loading={clichesLoading}
-            disabled={!hasCustomer}
+            disabled={!hasCustomer || !size}
             options={clicheOptions}
-            placeholder={hasCustomer ? "Select a cliché..." : "Select a customer first"}
-            searchPlaceholder="Search by size, colors or code..."
-            emptyText="No clichés on file for this customer — add a new one."
+            placeholder={!hasCustomer ? "Select a customer first" : !size ? "Enter the bag size first" : "Select a cliché..."}
+            searchPlaceholder="Search by colors or code..."
+            emptyText="No cliché of this size on file for this customer — add a new one."
             error={!!picked.error}
             className="h-9"
           />
@@ -283,20 +299,27 @@ function LineClicheFields({ line, bindLine, clicheOptions, clichesLoading, hasCu
       {line.clicheMode === "NEW" && (
         <>
           <div className="grid gap-4 sm:grid-cols-4">
-            <InputField label="Height (cm)" required type="number" min="0" step="0.1" {...bindLine("clicheHeightCm")} />
-            <InputField label="Width (cm)" required type="number" min="0" step="0.1" {...bindLine("clicheWidthCm")} />
-            <InputField
-              label="Colors"
-              type="number"
-              min="1"
-              step="1"
-              placeholder={line.colorCount}
-              hint="Blank = the line's print colors."
-              {...bindLine("clicheColorCount")}
-            />
-            <SelectField label="Source" required options={CLICHE_SOURCE_OPTIONS} {...bindLine("clicheSource")} />
+            <FormField label="Height (cm)" hint="= bag height">
+              <Input value={readOnlyValue(size?.heightCm)} readOnly disabled placeholder="—" />
+            </FormField>
+            <FormField label="Width (cm)" hint="= bag width × 2 + base × 2 + 3">
+              <Input value={readOnlyValue(size?.widthCm)} readOnly disabled placeholder="—" />
+            </FormField>
+            <FormField label="Print color" hint="= the line's print colors">
+              <Input value={line.colorCount} readOnly disabled />
+            </FormField>
+            {source === "PURCHASED_NEW" ? (
+              <FormField label="Cost price (KWD)" hint="= width × height × 0.022">
+                <Input value={cost == null ? "" : cost.toFixed(3)} readOnly disabled placeholder="—" />
+              </FormField>
+            ) : (
+              <SelectField label="Source" required options={CLICHE_SOURCE_OPTIONS} {...bindLine("clicheSource")} />
+            )}
           </div>
-          <div className="grid gap-4 sm:grid-cols-3">
+          <div className="grid gap-4 sm:grid-cols-4">
+            {source === "PURCHASED_NEW" && (
+              <SelectField label="Source" required options={CLICHE_SOURCE_OPTIONS} {...bindLine("clicheSource")} />
+            )}
             {source === "CUSTOMER_SUPPLIED" ? (
               <FormField label="Ownership">
                 <Input value={CLICHE_OWNERSHIP_LABELS.CUSTOMER_OWNED} readOnly disabled />
@@ -305,24 +328,46 @@ function LineClicheFields({ line, bindLine, clicheOptions, clichesLoading, hasCu
               <SelectField label="Ownership" options={CLICHE_OWNERSHIP_OPTIONS} {...bindLine("clicheOwnership")} />
             )}
             {source === "PURCHASED_NEW" && (
-              <InputField
-                label="Cost (KWD)"
-                required
-                type="number"
-                min="0"
-                step="0.001"
-                placeholder="0.000"
-                hint="Billed to the customer at cost."
-                {...bindLine("clicheCost")}
-              />
+              <>
+                <InputField
+                  label="Profit (%)"
+                  type="number"
+                  min="0"
+                  step="0.1"
+                  placeholder="0"
+                  hint="Added on the cost price."
+                  {...bindLine("clicheProfitPct")}
+                />
+                <InputField
+                  label="Discount (KWD)"
+                  type="number"
+                  min="0"
+                  step="0.001"
+                  placeholder="0.000"
+                  hint="Taken off this cliché."
+                  {...bindLine("clicheDiscount")}
+                />
+              </>
             )}
             <InputField
               label="Notes"
               placeholder="Optional"
-              className={source === "PURCHASED_NEW" ? undefined : "sm:col-span-2"}
+              className={source === "PURCHASED_NEW" ? "sm:col-span-4" : "sm:col-span-2"}
               {...bindLine("clicheNotes")}
             />
           </div>
+          {source === "PURCHASED_NEW" && price > 0 && (
+            <p className="text-xs text-muted-foreground">
+              Cliché on the quote:{" "}
+              <span className="font-mono font-medium text-foreground">{formatKWD(price)}</span>
+              {discount > 0 && (
+                <>
+                  , less a discount of <span className="font-mono">{formatKWD(discount)}</span>
+                </>
+              )}
+              .
+            </p>
+          )}
         </>
       )}
     </div>
@@ -364,20 +409,21 @@ function LineItemFields({
         <InputField label="Quantity (bags)" required type="number" min="1" step="1" placeholder="e.g. 50000" {...bindLine("quantity")} />
         <SelectField label="Paper Type" required options={PAPER_TYPES} {...bindLine("paperType")} />
         <SelectField label="Paper Color" required options={PAPER_COLORS} {...bindLine("paperColor")} />
-        <SelectField label="Print Colors" options={COLOR_COUNTS} {...bindLine("colorCount")} />
+        <InputField
+          label="Paper thickness (GSM)"
+          required
+          type="number"
+          min="1"
+          step="1"
+          placeholder="60"
+          hint="The paper is picked from stock to match."
+          {...bindLine("paperGsm")}
+        />
       </div>
 
-      <div className="grid gap-4 sm:grid-cols-3">
-        <FormField label="Handle">
-          <SegmentedChoice
-            options={[
-              { value: "WITH", label: "With handle" },
-              { value: "WITHOUT", label: "Without" },
-            ]}
-            value={line.withHandle ? "WITH" : "WITHOUT"}
-            onChange={(v) => bindLine("withHandle").onChange(v === "WITH")}
-          />
-        </FormField>
+      <div className="grid gap-4 sm:grid-cols-4">
+        <SelectField label="Handle" required options={HANDLE_OPTIONS} {...bindLine("handleType")} />
+        <SelectField label="Print Colors" options={COLOR_COUNTS} {...bindLine("colorCount")} />
         <InputField label="Unit Price (KWD / bag)" type="number" min="0" step="0.001" placeholder="0.000" {...bindLine("unitPrice")} />
         <InputField label="Line Total (KWD)" type="number" min="0" step="0.01" placeholder="0.00" {...bindLine("lineTotal")} />
       </div>
@@ -501,9 +547,34 @@ export function OrderForm({ order = null, role, listHref }) {
   }, [form.customerId]);
 
   // This order's own new clichés are edited as "Add new", so they aren't offered for reuse here.
-  const clicheOptions = cliches
-    .filter((c) => !order || c.originOrderId !== order.id)
-    .map((c) => ({ value: c.id, label: clicheSizeLabel(c), description: clicheDetailsLabel(c) }));
+  const reusableCliches = useMemo(
+    () => cliches.filter((c) => !order || c.originOrderId !== order.id),
+    [cliches, order],
+  );
+
+  /** The reusable clichés that have exactly the size this line's bag needs. */
+  const clicheOptionsFor = (line) =>
+    reusableCliches
+      .filter((c) => clicheMatchesLine(c, line))
+      .map((c) => ({ value: c.id, label: clicheSizeLabel(c), description: clicheDetailsLabel(c) }));
+
+  // "Use existing" picks the matching cliché by itself, and drops one that no
+  // longer fits after the bag size changes.
+  useEffect(() => {
+    if (clichesLoading) return;
+    setForm((prev) => {
+      let changed = false;
+      const lines = prev.lines.map((l) => {
+        if (!lineNeedsCliche(l) || l.clicheMode !== "EXISTING") return l;
+        const matches = reusableCliches.filter((c) => clicheMatchesLine(c, l));
+        const next = matches.some((c) => c.id === l.clicheId) ? l.clicheId : (matches[0]?.id ?? "");
+        if (next === l.clicheId) return l;
+        changed = true;
+        return { ...l, clicheId: next };
+      });
+      return changed ? { ...prev, lines } : prev;
+    });
+  }, [reusableCliches, clichesLoading, form.lines]);
 
   const totals = computeOrderTotals(form.lines, form.discount);
 
@@ -588,11 +659,14 @@ export function OrderForm({ order = null, role, listHref }) {
   async function handleSave(targetStatus) {
     const payload = { ...form, status: targetStatus };
     const result = validateForm(salesOrderSchema, payload);
-    if (!result.success) {
+    const remarksMissing = needsChangeRemarks && !form.changeRemarks.trim();
+    if (!result.success || remarksMissing) {
+      if (result.success) result.errors = {};
+      if (remarksMissing) result.errors.changeRemarks = "Enter the reason for this change";
       // Zod skips the whole-order rules (clichés, discount) while any field
       // is invalid; check them here too so every problem shows in one pass.
       result.errors = { ...lineClicheErrors(form.lines, targetStatus), ...result.errors };
-      if (!result.errors.discount && totals.discount > 0 && totals.discount > totals.subtotal) {
+      if (!result.errors.discount && totals.discount > 0 && totals.discount > totals.subtotal - totals.clicheDiscounts) {
         result.errors.discount = "Discount can't be more than the subtotal";
       }
       setErrors(result.errors);
@@ -631,6 +705,8 @@ export function OrderForm({ order = null, role, listHref }) {
   }));
   const repOptions = salesReps.map((r) => ({ value: r.id, label: r.name, description: r.email }));
 
+  // Once submitted, any change needs a reason (it goes on the order's timeline)
+  const needsChangeRemarks = isEdit && status !== "DRAFT";
   const canSaveDraft = !isEdit || DRAFTABLE_ORDER_STATUSES.includes(status);
   const isPastApproval = PAST_APPROVAL_STATUSES.includes(status);
   // Re-saving a pending proposal with no changes would be a no-op
@@ -650,12 +726,10 @@ export function OrderForm({ order = null, role, listHref }) {
           </Link>
         </Button>
         <div>
-          <h1 className="flex flex-wrap items-center gap-2 text-2xl font-bold">
+          <h1 className="flex flex-wrap items-center gap-2 text-page-title">
             {isEdit ? `Edit Order ${order.orderNo}` : "New Order Proposal"}
             {isEdit && (
-              <Badge variant="outline" className="text-xs font-medium">
-                {STATUS_LABELS[status] || status}
-              </Badge>
+              <OrderStatusBadge order={order} />
             )}
           </h1>
           <p className="text-sm text-muted-foreground">
@@ -753,7 +827,7 @@ export function OrderForm({ order = null, role, listHref }) {
                 onRemoveFile={(fileIdx) =>
                   patchLine(i, "referenceFiles", line.referenceFiles.filter((_, f) => f !== fileIdx))
                 }
-                clicheOptions={clicheOptions}
+                clicheOptions={clicheOptionsFor(line)}
                 clichesLoading={clichesLoading}
                 hasCustomer={!!form.customerId}
               />
@@ -769,7 +843,13 @@ export function OrderForm({ order = null, role, listHref }) {
           <div className="grid gap-4 sm:grid-cols-3">
             <FormField
               label="Subtotal"
-              hint={totals.clicheCharges > 0 ? `Includes ${formatKWD(totals.clicheCharges)} for purchased clichés.` : undefined}
+              hint={
+                totals.clicheCharges > 0
+                  ? `Includes ${formatKWD(totals.clicheCharges)} for purchased clichés${
+                      totals.clicheDiscounts > 0 ? `, less ${formatKWD(totals.clicheDiscounts)} cliché discount` : ""
+                    }.`
+                  : undefined
+              }
             >
               <p className="flex h-9 items-center font-mono text-sm">{formatKWD(totals.subtotal)}</p>
             </FormField>
@@ -780,8 +860,40 @@ export function OrderForm({ order = null, role, listHref }) {
               </p>
             </FormField>
           </div>
+          {needsChangeRemarks && (
+            <FormField
+              label="Reason for this change"
+              required
+              error={errors.changeRemarks}
+              hint="Shown on the order's timeline so everyone can see why it changed."
+            >
+              <textarea
+                rows={2}
+                maxLength={500}
+                className={fieldClassName(
+                  "w-full resize-y rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-xs dark:bg-input/30 focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50",
+                  !!errors.changeRemarks,
+                )}
+                value={form.changeRemarks}
+                onChange={(e) => patchForm("changeRemarks", e.target.value)}
+                placeholder="e.g. customer asked for a larger size"
+              />
+            </FormField>
+          )}
         </section>
       </div>
+
+      {isEdit && (
+        <div className="rounded-lg border bg-card px-4 py-5 sm:px-6">
+          <SectionHeading
+            title="Activity"
+            description="Everything that happened to this order so far — edits, approvals, quotes and production."
+          />
+          <div className="mt-4">
+            <OrderTimeline orderId={order.id} title={null} />
+          </div>
+        </div>
+      )}
 
       <div className="sticky bottom-4 flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-background/95 px-4 py-3 shadow-sm backdrop-blur">
         <p className="text-xs text-muted-foreground">

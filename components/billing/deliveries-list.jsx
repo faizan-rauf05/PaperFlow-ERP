@@ -1,12 +1,15 @@
 "use client";
 
+import { PaginationBar } from "@/components/shared/pagination-bar";
+import { usePaging } from "@/hooks/use-page-size";
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Plus, Search } from "lucide-react";
+import { Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { FilterChips, ListToolbar } from "@/components/shared/list-controls";
+import { SearchInput } from "@/components/shared/search-input";
+import { useDebounced } from "@/hooks/use-debounced";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { formatQty } from "@/lib/billing";
 import {
@@ -32,13 +35,17 @@ export function DeliveriesList({ base, canEdit }) {
   const router = useRouter();
   const [tab, setTab] = useState("PENDING");
   const [searchInput, setSearchInput] = useState("");
-  const [search, setSearch] = useState("");
+  const search = useDebounced(searchInput.trim());
 
   const params = new URLSearchParams();
   if (tab !== "ALL") params.set("status", tab);
   if (search) params.set("search", search);
+  const { page, setPage, pageSize, setPageSize } = usePaging(`${tab}|${search}`);
+  params.set("page", page);
+  params.set("pageSize", pageSize);
   const { data, error, loading, reload } = useApiData(`/deliveries?${params}`);
   const notes = data?.deliveryNotes ?? [];
+  const pagination = data?.pagination;
 
   return (
     <div className="space-y-6">
@@ -59,34 +66,10 @@ export function DeliveriesList({ base, canEdit }) {
         }
       />
 
-      <div className="flex flex-wrap items-center gap-3">
-        <Tabs value={tab} onValueChange={setTab}>
-          <TabsList>
-            {TABS.map((t) => (
-              <TabsTrigger key={t.value} value={t.value}>
-                {t.label}
-              </TabsTrigger>
-            ))}
-          </TabsList>
-        </Tabs>
-        <form
-          className="relative ml-auto w-full sm:w-72"
-          onSubmit={(e) => {
-            e.preventDefault();
-            setSearch(searchInput.trim());
-          }}
-        >
-          <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
-          <Input
-            value={searchInput}
-            onChange={(e) => setSearchInput(e.target.value)}
-            onBlur={() => setSearch(searchInput.trim())}
-            placeholder="Note, order or customer…"
-            className="pl-8"
-            aria-label="Search delivery notes"
-          />
-        </form>
-      </div>
+      <ListToolbar>
+        <FilterChips value={tab} onChange={setTab} options={TABS} label="Delivery status" />
+        <SearchInput value={searchInput} onChange={setSearchInput} placeholder="Search deliveries by note #, order # or customer…" label="Search deliveries" />
+      </ListToolbar>
 
       <ErrorBanner message={error} />
 
@@ -136,6 +119,7 @@ export function DeliveriesList({ base, canEdit }) {
           </Table>
         </div>
       )}
+      {pagination && <PaginationBar {...pagination} loading={loading} onPage={setPage} onPageSize={setPageSize} />}
     </div>
   );
 }

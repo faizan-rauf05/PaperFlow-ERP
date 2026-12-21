@@ -109,7 +109,7 @@ export default function WarehouseDashboardPage() {
             <CardTitle className="text-base">Materials required for current orders</CardTitle>
             <Button asChild variant="ghost" size="sm">
               <Link href="/dashboard/warehouse/orders">
-                View all <ArrowRight className="h-4 w-4 ml-1" />
+                View all <ArrowRight className="h-4 w-4" />
               </Link>
             </Button>
           </CardHeader>

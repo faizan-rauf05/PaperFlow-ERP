@@ -2,6 +2,9 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireAuth } from "@/lib/apiAuth";
 import { serializeModel } from "@/lib/serialize";
+import { resolveCustomerSalesRep } from "@/lib/services/customer.service";
+
+const SALES_REP_SELECT = { select: { id: true, name: true } };
 
 export async function GET(request) {
   try {
@@ -16,16 +19,19 @@ export async function GET(request) {
     const q = searchParams.get("q")?.trim();
 
     const customers = await prisma.customer.findMany({
-      where: q
-        ? {
-            OR: [
-              { name: { contains: q, mode: "insensitive" } },
-              { email: { contains: q, mode: "insensitive" } },
-              { phone: { contains: q, mode: "insensitive" } },
-              { address: { contains: q, mode: "insensitive" } },
-            ],
-          }
-        : undefined,
+      where: {
+        ...(q
+          ? {
+              OR: [
+                { name: { contains: q, mode: "insensitive" } },
+                { email: { contains: q, mode: "insensitive" } },
+                { phone: { contains: q, mode: "insensitive" } },
+                { address: { contains: q, mode: "insensitive" } },
+              ],
+            }
+          : {}),
+      },
+      include: { salesRep: SALES_REP_SELECT },
       orderBy: { name: "asc" },
     });
 
@@ -54,6 +60,10 @@ export async function POST(request) {
       return NextResponse.json({ error: "Name is required" }, { status: 400 });
     }
 
+    // A sales person's new customer is theirs; others choose who it is assigned to (or nobody).
+    const { id: userId, role } = authResult.session.user;
+    const salesRep = role === "SALES" ? { id: userId } : await resolveCustomerSalesRep(body?.salesRepId);
+
     const customer = await prisma.customer.create({
       data: {
         name,
@@ -61,7 +71,9 @@ export async function POST(request) {
         email: body?.email?.trim() || null,
         address: body?.address?.trim() || null,
         notes: body?.notes?.trim() || null,
+        salesRepId: salesRep?.id ?? null,
       },
+      include: { salesRep: SALES_REP_SELECT },
     });
 
     return NextResponse.json(
@@ -69,6 +81,7 @@ export async function POST(request) {
       { status: 201 },
     );
   } catch (error) {
+    if (error.status === 400) return NextResponse.json({ error: error.message }, { status: 400 });
     console.error("POST /api/customers error:", error);
     return NextResponse.json(
       { error: "Internal server error" },

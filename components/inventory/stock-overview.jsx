@@ -1,10 +1,13 @@
 "use client";
 
+import { PaginationBar } from "@/components/shared/pagination-bar";
+import { useClientPaging } from "@/hooks/use-page-size";
 import { useEffect, useMemo, useState } from "react";
-import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { ChevronDown, ChevronRight, Loader2, Search, X } from "lucide-react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { ChevronDown, ChevronRight, Loader2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { ListToolbar } from "@/components/shared/list-controls";
+import { SearchInput } from "@/components/shared/search-input";
 import {
   Select,
   SelectContent,
@@ -12,7 +15,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { SegmentedChoice } from "@/components/ui/segmented-choice";
 import { toast } from "sonner";
 import api, { getApiErrorMessage } from "@/lib/api/client";
 import { cn } from "@/lib/utils";
@@ -24,11 +26,6 @@ import { PaperRollsTable } from "./paper-rolls-table";
 import { LocationLabel, StockQuantity } from "./stock-figures";
 import { CostPerUnit, SortableHeader, StockRowMenu, nextSort } from "./table-parts";
 import { TransferDialog } from "./transfer-dialog";
-
-const VIEWS = [
-  { value: "rolls", label: "Paper Rolls" },
-  { value: "other", label: "Other Materials" },
-];
 
 function sumStock(materials) {
   return materials.reduce(
@@ -58,9 +55,9 @@ function groupAverageCost(materials) {
  */
 export function StockOverview({ role, reloadKey = 0 }) {
   const router = useRouter();
-  const pathname = usePathname();
   const searchParams = useSearchParams();
   const config = inventoryConfigFor(role);
+  // Which table: set by the Inventory tabs (Paper Rolls / Other Materials) through ?view=.
   const view = searchParams.get("view") === "other" ? "other" : "rolls";
 
   const [materials, setMaterials] = useState([]);
@@ -85,12 +82,6 @@ export function StockOverview({ role, reloadKey = 0 }) {
   const rolls = useMemo(() => materials.filter((m) => m.materialType === "PAPER_ROLL"), [materials]);
   const others = useMemo(() => materials.filter((m) => m.materialType !== "PAPER_ROLL"), [materials]);
 
-  function setView(next) {
-    const params = new URLSearchParams(searchParams.toString());
-    params.set("view", next);
-    router.replace(`${pathname}?${params.toString()}`, { scroll: false });
-  }
-
   const openMaterial = (m) => router.push(config.materialHref(m.id));
   // A single row moves from wherever it has stock (warehouse first); a selection uses the chosen direction.
   const openMove = (list, from, onDone) =>
@@ -105,8 +96,6 @@ export function StockOverview({ role, reloadKey = 0 }) {
 
   return (
     <div className="space-y-3">
-      <SegmentedChoice options={VIEWS} value={view} onChange={setView} />
-
       {view === "rolls" ? (
         <PaperRollsTable rolls={rolls} loading={loading} config={config} onOpen={openMaterial} onMove={openMove} onAdjust={openAdjust} />
       ) : (
@@ -189,6 +178,7 @@ function OtherMaterialsTable({ materials, loading, config, onOpen, onMove, onAdj
       return (typeof va === "number" ? va - vb : String(va).localeCompare(String(vb), undefined, { numeric: true })) * dir || byTypeThenName(a, b);
     });
   }, [materials, search, type, supplier, location, hideEmpty, sort]);
+  const { rows: pageGroups, bar } = useClientPaging(groups, `${search}|${type}|${supplier}|${location}|${hideEmpty}`);
 
   const filtersActive = search || type !== "ALL" || supplier !== "ALL" || location !== "ALL" || !hideEmpty;
   const header = (label, key, align) => (
@@ -198,17 +188,13 @@ function OtherMaterialsTable({ materials, loading, config, onOpen, onMove, onAdj
 
   return (
     <div className="space-y-3">
-      <div className="flex flex-wrap items-center gap-2">
-        <div className="relative w-full sm:w-64">
-          <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-          <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Material or supplier…" className="pl-9" />
-        </div>
+      <ListToolbar>
         <Select value={type} onValueChange={setType}>
           <SelectTrigger className="w-full sm:w-40">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value="ALL">Any type</SelectItem>
+            <SelectItem value="ALL">All types</SelectItem>
             {CATALOG_MATERIAL_TYPES.map((t) => (
               <SelectItem key={t} value={t}>
                 {MATERIAL_TYPE_LABELS[t]}
@@ -221,7 +207,7 @@ function OtherMaterialsTable({ materials, loading, config, onOpen, onMove, onAdj
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value="ALL">Any supplier</SelectItem>
+            <SelectItem value="ALL">All suppliers</SelectItem>
             {suppliers.map((s) => (
               <SelectItem key={s} value={s}>
                 {s}
@@ -234,7 +220,7 @@ function OtherMaterialsTable({ materials, loading, config, onOpen, onMove, onAdj
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value="ALL">Any location</SelectItem>
+            <SelectItem value="ALL">All locations</SelectItem>
             <SelectItem value="WAREHOUSE">In warehouse</SelectItem>
             <SelectItem value="FACTORY">In factory</SelectItem>
           </SelectContent>
@@ -258,7 +244,8 @@ function OtherMaterialsTable({ materials, loading, config, onOpen, onMove, onAdj
             <X className="h-4 w-4" /> Clear filters
           </Button>
         )}
-      </div>
+        <SearchInput value={search} onChange={setSearch} placeholder="Search materials by name or supplier…" label="Search materials" />
+      </ListToolbar>
 
       <div className="overflow-x-auto rounded-lg border bg-card">
         <table className="w-full text-sm">
@@ -286,7 +273,7 @@ function OtherMaterialsTable({ materials, loading, config, onOpen, onMove, onAdj
                 </td>
               </tr>
             ) : (
-              groups.map((g) => (
+              pageGroups.map((g) => (
                 <GroupRows
                   key={g.key}
                   group={g}
@@ -302,6 +289,7 @@ function OtherMaterialsTable({ materials, loading, config, onOpen, onMove, onAdj
           </tbody>
         </table>
       </div>
+      <PaginationBar {...bar} />
     </div>
   );
 }

@@ -1,5 +1,7 @@
 "use client";
 
+import { PaginationBar } from "@/components/shared/pagination-bar";
+import { useClientPaging } from "@/hooks/use-page-size";
 import { useCallback, useEffect, useState } from "react";
 import { Plus, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -17,6 +19,7 @@ import { FormField } from "@/components/ui/form-field";
 import { toast } from "sonner";
 import api, { getApiErrorMessage } from "@/lib/api/client";
 import { STAGE_PIPELINE } from "@/lib/production-constants";
+import { PageHeader } from "@/components/shared/page-header";
 
 export default function DefectTypesPage() {
   const [categories, setCategories] = useState([]);
@@ -27,6 +30,7 @@ export default function DefectTypesPage() {
   const [catForm, setCatForm] = useState({ code: "", name: "" });
   const [defectForm, setDefectForm] = useState({ stageType: "PRINT_QC", code: "", description: "", categoryId: "" });
   const [saving, setSaving] = useState(false);
+  const { rows: pageDefects, bar } = useClientPaging(defectTypes);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -80,16 +84,20 @@ export default function DefectTypesPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-2xl font-bold">Defect Types & Categories</h1>
-          <p className="text-muted-foreground">Manage QC defect taxonomy</p>
-        </div>
-        <div className="flex gap-2">
-          <Button variant="outline" onClick={() => setCatDialog(true)}><Plus className="h-4 w-4 mr-2" />Category</Button>
-          <Button onClick={() => setDefectDialog(true)}><Plus className="h-4 w-4 mr-2" />Defect type</Button>
-        </div>
-      </div>
+      <PageHeader
+        title="Defect Types & Categories"
+        description="Manage QC defect taxonomy"
+        actions={
+          <>
+            <Button variant="outline" size="sm" onClick={() => setCatDialog(true)}>
+              <Plus className="h-4 w-4" /> Category
+            </Button>
+            <Button size="sm" onClick={() => setDefectDialog(true)}>
+              <Plus className="h-4 w-4" /> Defect type
+            </Button>
+          </>
+        }
+      />
 
       <div className="rounded-lg border">
         <Table>
@@ -104,7 +112,7 @@ export default function DefectTypesPage() {
           <TableBody>
             {loading ? (
               <TableRow><TableCell colSpan={4} className="text-center py-8"><Loader2 className="h-5 w-5 animate-spin mx-auto" /></TableCell></TableRow>
-            ) : defectTypes.map((d) => (
+            ) : pageDefects.map((d) => (
               <TableRow key={d.id}>
                 <TableCell>{d.stageType}</TableCell>
                 <TableCell className="font-mono">{d.code}</TableCell>
@@ -116,6 +124,8 @@ export default function DefectTypesPage() {
         </Table>
       </div>
 
+      <PaginationBar {...bar} />
+
       <Dialog open={catDialog} onOpenChange={setCatDialog}>
         <DialogContent>
           <DialogHeader><DialogTitle>New defect category</DialogTitle></DialogHeader>
@@ -124,7 +134,7 @@ export default function DefectTypesPage() {
             <FormField label="Name" required><Input value={catForm.name} onChange={(e) => setCatForm({ ...catForm, name: e.target.value })} /></FormField>
           </div>
           <DialogFooter>
-            <Button onClick={saveCategory} disabled={saving}>{saving && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}Save</Button>
+            <Button onClick={saveCategory} disabled={saving}>{saving && <Loader2 className="h-4 w-4 animate-spin" />}Save</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
@@ -154,7 +164,7 @@ export default function DefectTypesPage() {
             </FormField>
           </div>
           <DialogFooter>
-            <Button onClick={saveDefect} disabled={saving}>{saving && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}Save</Button>
+            <Button onClick={saveDefect} disabled={saving}>{saving && <Loader2 className="h-4 w-4 animate-spin" />}Save</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

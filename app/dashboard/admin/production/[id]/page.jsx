@@ -32,8 +32,6 @@ import { MATERIAL_SUGGESTION_CONSTANTS as SLIT } from "@/lib/material-constants"
 import { formatWeight } from "@/lib/paper-sizing";
 import {
   getOrderLineProgressRows,
-  getStageStatusColor,
-  ORDER_STATUS_COLORS,
   summarizeOrderMaterials,
   getLineCurrentStage,
   formatElapsed,
@@ -52,6 +50,9 @@ import {
   toastStockWarnings,
   validateHandleConsumptions,
 } from "@/components/production/stage-materials";
+import { ViewTabs } from "@/components/shared/list-controls";
+import { OrderTimeline } from "@/components/orders/order-timeline";
+import { OrderStatusBadge, StageStatusBadge, StatusBadge } from "@/components/shared/status-badge";
 
 // Material stores width in cm (paperWidthCm) — display everything in mm.
 function widthMm(material) {
@@ -768,7 +769,7 @@ function StageRecordForm({ orderId, stage, context, onDone, onCancel }) {
           Cancel
         </Button>
         <Button onClick={handleSubmit} disabled={saving || uploading}>
-          {saving && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}Save
+          {saving && <Loader2 className="h-4 w-4 animate-spin" />}Save
           record
         </Button>
       </DialogFooter>
@@ -784,6 +785,7 @@ export default function ProductionOrderDetailPage() {
   const [recordContext, setRecordContext] = useState(null);
   const [previewStage, setPreviewStage] = useState(null);
   const [loadingContext, setLoadingContext] = useState(false);
+  const [section, setSection] = useState("production"); // "production" | "activity"
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -844,7 +846,7 @@ export default function ProductionOrderDetailPage() {
         <div className="flex-1 space-y-3">
           <div className="flex items-start justify-between gap-2">
             <div>
-              <h1 className="text-2xl font-bold font-mono">{order.orderNo}</h1>
+              <h1 className="text-page-title font-mono">{order.orderNo}</h1>
               <p className="text-muted-foreground flex flex-wrap items-center gap-2 mt-1">
                 <span>{order.customer?.name}</span>
                 {order.salesRep && (
@@ -862,16 +864,9 @@ export default function ProductionOrderDetailPage() {
                     Delivery: {new Date(order.deliveryDate).toLocaleDateString()}
                   </span>
                 )}
-                <Badge
-                  variant="outline"
-                  className={cn("font-medium", ORDER_STATUS_COLORS[order.status])}
-                >
-                  {order.status}
-                </Badge>
+                <OrderStatusBadge order={order} />
                 {order.isArchived && (
-                  <Badge variant="outline" className="font-medium bg-gray-500/10 text-gray-600 border-gray-400/40">
-                    Archived
-                  </Badge>
+                  <StatusBadge tone="neutral">Archived</StatusBadge>
                 )}
               </p>
               {order.status === "CANCELLED" && order.cancelReason && (
@@ -907,7 +902,19 @@ export default function ProductionOrderDetailPage() {
         </div>
       </div>
 
-      {(order.lines || []).map((line) => {
+      <ViewTabs
+        value={section}
+        onChange={setSection}
+        label="Order sections"
+        options={[
+          { value: "production", label: "Production" },
+          { value: "activity", label: "Activity" },
+        ]}
+      />
+
+      {section === "activity" ? (
+        <OrderTimeline orderId={order.id} refreshKey={order.updatedAt} title={null} listClassName="max-h-none" />
+      ) : (order.lines || []).map((line) => {
         const progress = getOrderLineProgressRows({ lines: [line] })[0];
         const dims =
           line.heightMm || line.widthMm || line.baseMm
@@ -968,15 +975,7 @@ export default function ProductionOrderDetailPage() {
                         <span>
                           {stage.sequence}. {getStageLabel(stage.stageType)}
                         </span>
-                        <Badge
-                          variant="outline"
-                          className={cn(
-                            "font-medium",
-                            getStageStatusColor(stage.status),
-                          )}
-                        >
-                          {stage.status}
-                        </Badge>
+                        <StageStatusBadge status={stage.status} />
                         {isCurrent && (
                           <Badge className="bg-primary text-primary-foreground text-xs font-semibold">
                             Current Stage
@@ -1020,7 +1019,7 @@ export default function ProductionOrderDetailPage() {
                           size="sm"
                           onClick={() => setPreviewStage(stage)}
                         >
-                          <Eye className="h-4 w-4 mr-1" />
+                          <Eye className="h-4 w-4" />
                           Preview Input
                         </Button>
                       )}
@@ -1030,7 +1029,7 @@ export default function ProductionOrderDetailPage() {
                           size="sm"
                           onClick={() => openRecord(stage)}
                         >
-                          <ClipboardEdit className="h-4 w-4 mr-1" />
+                          <ClipboardEdit className="h-4 w-4" />
                           Update Input
                         </Button>
                       ) : isCurrent ? (
@@ -1039,7 +1038,7 @@ export default function ProductionOrderDetailPage() {
                           size="sm"
                           onClick={() => openRecord(stage)}
                         >
-                          <ClipboardEdit className="h-4 w-4 mr-1" />
+                          <ClipboardEdit className="h-4 w-4" />
                           Record Input
                         </Button>
                       ) : (
@@ -1117,12 +1116,7 @@ export default function ProductionOrderDetailPage() {
                 <span className="text-muted-foreground font-medium">
                   Stage Status
                 </span>
-                <Badge
-                  variant="outline"
-                  className={getStageStatusColor(previewStage.status)}
-                >
-                  {previewStage.status}
-                </Badge>
+                <StageStatusBadge status={previewStage.status} />
               </div>
 
               <div className="grid grid-cols-3 gap-3 p-3 rounded-lg border bg-card text-center">
@@ -1233,7 +1227,7 @@ export default function ProductionOrderDetailPage() {
                 openRecord(target);
               }}
             >
-              <ClipboardEdit className="h-4 w-4 mr-1.5" /> Edit / Update Values
+              <ClipboardEdit className="h-4 w-4.5" /> Edit / Update Values
             </Button>
           </DialogFooter>
         </DialogContent>

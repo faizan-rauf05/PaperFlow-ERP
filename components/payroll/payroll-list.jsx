@@ -1,5 +1,7 @@
 "use client";
 
+import { PaginationBar } from "@/components/shared/pagination-bar";
+import { useClientPaging } from "@/hooks/use-page-size";
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -99,6 +101,7 @@ export function PayrollList({ base }) {
   const { data, error, loading, reload } = useApiData("/payroll");
   const [creating, setCreating] = useState(false);
   const runs = data?.runs ?? [];
+  const { rows: pageRuns, bar } = useClientPaging(runs);
 
   return (
     <div className="space-y-6">
@@ -134,7 +137,7 @@ export function PayrollList({ base }) {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {runs.map((r) => (
+              {pageRuns.map((r) => (
                 <TableRow key={r.id} className="cursor-pointer" onClick={() => router.push(`${base}/payroll/${r.id}`)}>
                   <TableCell className="font-medium">
                     <Link href={`${base}/payroll/${r.id}`} onClick={(e) => e.stopPropagation()} className="hover:underline">
@@ -155,6 +158,7 @@ export function PayrollList({ base }) {
           </Table>
         </div>
       )}
+      <PaginationBar {...bar} />
 
       <NewRunDialog open={creating} onOpenChange={setCreating} base={base} existingMonths={runs.map((r) => r.month)} />
     </div>

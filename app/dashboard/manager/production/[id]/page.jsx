@@ -13,16 +13,18 @@ import api, { getApiErrorMessage } from "@/lib/api/client";
 import { getStageLabel } from "@/lib/production-constants";
 import {
   getOrderLineProgressRows,
-  getStageStatusColor,
-  ORDER_STATUS_COLORS,
   formatElapsed,
 } from "@/lib/order-progress";
 import { cn, formatDateTime } from "@/lib/utils";
+import { ViewTabs } from "@/components/shared/list-controls";
+import { OrderTimeline } from "@/components/orders/order-timeline";
+import { OrderStatusBadge, StageStatusBadge, StatusBadge } from "@/components/shared/status-badge";
 
 export default function ManagerProductionDetailPage() {
   const { id } = useParams();
   const [order, setOrder] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [section, setSection] = useState("production"); // "production" | "activity"
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -48,7 +50,7 @@ export default function ManagerProductionDetailPage() {
           <Link href="/dashboard/manager"><ArrowLeft className="h-4 w-4" /></Link>
         </Button>
         <div className="flex-1">
-          <h1 className="text-2xl font-bold">{order.orderNo}</h1>
+          <h1 className="text-page-title">{order.orderNo}</h1>
           <p className="text-muted-foreground flex flex-wrap items-center gap-2 mt-1">
             <span>{order.customer?.name}</span>
             {order.salesRepUser?.name || order.salesRep ? (
@@ -72,19 +74,27 @@ export default function ManagerProductionDetailPage() {
           )}
         </div>
         <div className="flex items-center gap-2">
-          <Badge variant="outline" className={cn("font-medium", ORDER_STATUS_COLORS[order.status])}>
-            {order.status}
-          </Badge>
+          <OrderStatusBadge order={order} />
           {order.isArchived && (
-            <Badge variant="outline" className="font-medium bg-gray-500/10 text-gray-600 border-gray-400/40">
-              Archived
-            </Badge>
+            <StatusBadge tone="neutral">Archived</StatusBadge>
           )}
           <OrderRowActions order={order} onUpdated={setOrder} />
         </div>
       </div>
 
-      {(order.lines || []).map((line) => {
+      <ViewTabs
+        value={section}
+        onChange={setSection}
+        label="Order sections"
+        options={[
+          { value: "production", label: "Production" },
+          { value: "activity", label: "Activity" },
+        ]}
+      />
+
+      {section === "activity" ? (
+        <OrderTimeline orderId={order.id} refreshKey={order.updatedAt} title={null} listClassName="max-h-none" />
+      ) : (order.lines || []).map((line) => {
         const dims =
           line.heightMm || line.widthMm || line.baseMm
             ? `${line.heightMm || 0} × ${line.widthMm || 0} × ${line.baseMm || 0} mm`
@@ -102,15 +112,7 @@ export default function ManagerProductionDetailPage() {
                     <span className="flex h-8 w-8 items-center justify-center rounded-full bg-muted text-sm font-bold">{stage.sequence}</span>
                     <CardTitle className="text-base flex-1 flex flex-wrap items-center gap-2">
                       {getStageLabel(stage.stageType)}
-                      <Badge
-                        variant="outline"
-                        className={cn(
-                          "font-medium",
-                          getStageStatusColor(stage.status),
-                        )}
-                      >
-                        {stage.status}
-                      </Badge>
+                      <StageStatusBadge status={stage.status} />
                     </CardTitle>
                   </div>
                 </CardHeader>
