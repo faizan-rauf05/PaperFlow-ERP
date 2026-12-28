@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { requireWarehouse, requireWorkerOrWarehouse } from "@/lib/apiAuth";
+import { requireRoles, requireWarehouse } from "@/lib/apiAuth";
 import { serializeModel } from "@/lib/serialize";
 import { canSeeCost, withoutMaterialCost } from "@/lib/api/cost-visibility";
 import { catalogMaterialSchema } from "@/lib/validations/inventory";
@@ -14,8 +14,8 @@ import { withStock } from "@/lib/services/stock.service";
  */
 export async function GET(request) {
   try {
-    // Workers read materials for stage recording, warehouse for receiving/picking.
-    const authResult = await requireWorkerOrWarehouse();
+    // Workers read materials for stage recording, warehouse for receiving/picking, Finance to see stock and cost.
+    const authResult = await requireRoles(["WORKER", "WAREHOUSE", "MANAGER", "ADMIN", "FINANCE"]);
     if (authResult.error) {
       return NextResponse.json(authResult.error.body, { status: authResult.error.status });
     }

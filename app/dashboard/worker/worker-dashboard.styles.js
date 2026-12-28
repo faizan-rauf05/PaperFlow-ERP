@@ -1,3 +1,5 @@
+import { toneClass } from "@/lib/status-tones";
+
 /** Tailwind class maps for the worker mobile dashboard. */
 export const workerStyles = {
   root: "min-h-screen bg-muted/40 flex flex-col items-center font-sans",
@@ -100,13 +102,13 @@ export const workerStyles = {
     "mt-3 flex h-10 w-full items-center justify-center rounded-xl border border-border bg-background text-sm font-medium hover:border-emerald-500",
 };
 
+const statusPill = "inline-flex min-h-6 shrink-0 items-center justify-center rounded-full border px-2.5 text-[11px] font-semibold leading-none";
+
+/** Task status pills, in the app-wide status colours (lib/status-tones.js). */
 export const statusBadgeStyles = {
-  READY:
-    "inline-flex min-h-6 shrink-0 items-center justify-center rounded-full bg-slate-100 px-2.5 text-[11px] font-semibold leading-none text-slate-600 dark:bg-slate-800 dark:text-slate-300",
-  IN_PROGRESS:
-    "inline-flex min-h-6 shrink-0 items-center justify-center rounded-full bg-blue-100 px-2.5 text-[11px] font-semibold leading-none text-blue-700 dark:bg-blue-950 dark:text-blue-300",
-  UNLOCKED:
-    "inline-flex min-h-6 shrink-0 items-center justify-center rounded-full bg-amber-100 px-2.5 text-[11px] font-semibold leading-none text-amber-800 dark:bg-amber-950 dark:text-amber-300",
+  READY: `${statusPill} ${toneClass("ready")}`,
+  IN_PROGRESS: `${statusPill} ${toneClass("progress")}`,
+  UNLOCKED: `${statusPill} ${toneClass("attention")}`,
 };
 
 export const STATUS_LABELS = {

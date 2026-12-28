@@ -15,6 +15,8 @@ import { UNIT_LABELS, formatQuantity } from "@/lib/material-catalog";
 import { ORDER_MATERIAL_ROLE_LABELS } from "@/lib/material-constants";
 import { ProofPhotosInput } from "@/components/inventory/proof-photos-input";
 import { bagWeightLabel, formatWeight } from "@/lib/paper-sizing";
+import { handleLabel } from "@/lib/order-labels";
+import { StatusBadge } from "@/components/shared/status-badge";
 
 const roleLabel = (role) => ORDER_MATERIAL_ROLE_LABELS[role] || role;
 
@@ -60,9 +62,9 @@ function PickedRow({ item }) {
           {item.pickedAt ? ` on ${formatDateTime(item.pickedAt)}` : ""}
         </p>
       </div>
-      <Badge className="bg-emerald-600/90 text-white gap-1 shrink-0">
+      <StatusBadge tone="success" className="shrink-0">
         <CheckCircle2 className="h-3 w-3" /> Picked
-      </Badge>
+      </StatusBadge>
     </div>
   );
 }
@@ -216,7 +218,7 @@ export default function WarehouseOrderPickingPage() {
     <div className="space-y-6 pb-20">
       <Button variant="ghost" size="sm" asChild className="-ml-2">
         <Link href="/dashboard/warehouse/orders">
-          <ArrowLeft className="h-4 w-4 mr-1" /> Back to orders
+          <ArrowLeft className="h-4 w-4" /> Back to orders
         </Link>
       </Button>
 
@@ -268,7 +270,7 @@ export default function WarehouseOrderPickingPage() {
                   <CardTitle className="text-base">
                     Line #{line.lineNo}
                     <span className="text-sm font-normal text-muted-foreground ml-2">
-                      {[line.paperType, line.paperColor, line.withHandle ? "with handle" : null]
+                      {[line.paperType, line.paperColor, line.paperGsm ? `${line.paperGsm}gsm` : null, line.handleType && line.handleType !== "NONE" ? handleLabel(line).toLowerCase() : null]
                         .filter(Boolean)
                         .join(" · ")}
                       {line.plannedQty ? ` · qty ${line.plannedQty}` : ""}
@@ -305,7 +307,7 @@ export default function WarehouseOrderPickingPage() {
                   {ready.length < toPick.length && " — each needs a proof photo (and a quantity)"}
                 </p>
                 <Button onClick={confirmAll} disabled={submitting || ready.length === 0}>
-                  {submitting ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <Truck className="h-4 w-4 mr-2" />}
+                  {submitting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Truck className="h-4 w-4" />}
                   {ready.length === toPick.length ? "Confirm all & move to factory" : `Confirm ${ready.length} item(s)`}
                 </Button>
               </div>

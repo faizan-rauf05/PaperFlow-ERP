@@ -18,6 +18,7 @@ import { formatBusinessShortDate } from "@/lib/business-time";
 import { getAdminDashboard } from "@/lib/services/admin-dashboard.service";
 import { FactoryGlueAlert } from "@/components/inventory/factory-glue-alert";
 import { RefreshButton } from "@/components/dashboard/refresh-button";
+import { AreaChartCard, ColumnsChartCard, DonutCard, RankedBarsCard } from "@/components/dashboard/charts";
 
 const ORDERS_HREF = "/dashboard/admin/production";
 const MACHINES_HREF = "/dashboard/admin/machines";
@@ -26,6 +27,9 @@ const AUDIT_HREF = "/dashboard/admin/audit-logs";
 const integer = new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 });
 const kwd = new Intl.NumberFormat("en-US", { minimumFractionDigits: 3, maximumFractionDigits: 3 });
 const oneDecimal = new Intl.NumberFormat("en-US", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+
+const MACHINE_LABELS = { ACTIVE: "Active", INACTIVE: "Inactive", MAINTENANCE: "Under maintenance", DOWN: "Down" };
+const MACHINE_TONES = { ACTIVE: "good", INACTIVE: "muted", MAINTENANCE: "warning", DOWN: "critical" };
 
 const plural = (n, one, many = `${one}s`) => `${integer.format(n)} ${n === 1 ? one : many}`;
 
@@ -49,10 +53,10 @@ function timeAgo(iso, now) {
 }
 
 /** Loads the figures and renders everything below the page header. */
-export async function DashboardContent() {
+export async function DashboardContent({ range }) {
   let data;
   try {
-    data = await getAdminDashboard();
+    data = await getAdminDashboard(range);
   } catch (error) {
     console.error("Admin dashboard failed to load:", error);
     return (
@@ -68,15 +72,16 @@ export async function DashboardContent() {
   const { production, orders, sales, stock, deadlines, machines, activity } = data;
 
   const bagsChange =
-    production.bagsToday === 0 && production.bagsYesterday === 0
-      ? { text: "No bags passed QC yet today", tone: "neutral" }
-      : changeLine(production.bagsChangePercent, "same time yesterday", "None by this time yesterday");
-  const salesChange = changeLine(sales.changePercent, "same period last month", "None in the same period last month");
+    production.bags === 0 && production.bagsPrevious === 0
+      ? { text: "No bags passed QC in this period", tone: "neutral" }
+      : changeLine(production.bagsChangePercent, range.versus, `None in the ${range.versus}`);
+  const salesChange = changeLine(sales.changePercent, range.versus, `None in the ${range.versus}`);
+  const period = range.label.toLowerCase();
 
   const primaryKpis = [
     {
-      title: "Bags Produced Today",
-      value: integer.format(production.bagsToday),
+      title: "Bags Produced",
+      value: integer.format(production.bags),
       unit: "passed QC",
       icon: Factory,
       ...bagsChange,
@@ -91,8 +96,8 @@ export async function DashboardContent() {
       href: ORDERS_HREF,
     },
     {
-      title: "Sales This Month",
-      value: kwd.format(sales.thisMonth),
+      title: "Confirmed Sales",
+      value: kwd.format(sales.amount),
       unit: sales.currency,
       icon: Banknote,
       ...salesChange,
@@ -110,12 +115,12 @@ export async function DashboardContent() {
 
   const secondaryKpis = [
     {
-      title: "Print Waste Today",
+      title: "Print Waste",
       value: production.printWastePercent == null ? "—" : `${oneDecimal.format(production.printWastePercent)}%`,
       note: production.printWastePercent == null ? "No printing recorded" : `${integer.format(production.printWasteMeters)} m of paper`,
     },
     {
-      title: "Bag QC Rejects Today",
+      title: "Bag QC Rejects",
       value: production.qcRejectPercent == null ? "—" : `${oneDecimal.format(production.qcRejectPercent)}%`,
       note: production.qcRejectPercent == null ? "No QC recorded" : plural(production.qcRejectedBags, "bag"),
     },
@@ -134,6 +139,7 @@ export async function DashboardContent() {
   ];
 
   const alerts = buildAlerts({ orders, deadlines, machines, now });
+  const { charts } = data;
 
   return (
     <div className="space-y-6">
@@ -151,6 +157,67 @@ export async function DashboardContent() {
             <SecondaryKpiStat key={kpi.title} {...kpi} />
           ))}
         </div>
+      </div>
+
+      <div className="grid gap-6 lg:grid-cols-3">
+        <div className="lg:col-span-2">
+          <AreaChartCard
+            title="Bags passed quality check"
+            subtitle={`Per day, ${range.chartDays} days up to ${range.toDate}`}
+            data={charts.productionTrend}
+            seriesKey="passed"
+            seriesLabel="Passed"
+            extra={[{ key: "rejected", label: "Rejected at QC" }]}
+          />
+        </div>
+        <RankedBarsCard
+          title="Orders by stage"
+          subtitle="Open orders and completed"
+          data={charts.pipeline}
+          emptyText="No orders yet."
+          labelWidth={120}
+        />
+      </div>
+
+      <div className="grid gap-6 lg:grid-cols-3">
+        <div className="lg:col-span-2">
+          <ColumnsChartCard
+            title="Sales confirmed by customers"
+            subtitle="Order value per month, last 6 months (KWD)"
+            data={charts.salesTrend}
+            series={[{ key: "sales", label: "Confirmed sales" }]}
+            format="kwd"
+          />
+        </div>
+        <DonutCard
+          title="Machines"
+          subtitle="By status"
+          data={charts.machineCounts.map((m) => ({ name: MACHINE_LABELS[m.status], value: m.value, tone: MACHINE_TONES[m.status] }))}
+          centerLabel="machines"
+          emptyText="No machines set up."
+        />
+      </div>
+
+      <div className="grid gap-6 lg:grid-cols-3">
+        <div className="lg:col-span-2">
+          <ColumnsChartCard
+            title="Invoiced and collected"
+            subtitle="Per month, last 6 months (KWD)"
+            data={charts.moneyTrend}
+            series={[
+              { key: "invoiced", label: "Invoiced" },
+              { key: "collected", label: "Collected" },
+            ]}
+            format="kwd"
+          />
+        </div>
+        <ColumnsChartCard
+          title="Unpaid invoices by age"
+          subtitle="What customers owe (KWD)"
+          data={charts.aging.map((b) => ({ label: b.label, owed: b.value }))}
+          series={[{ key: "owed", label: "Unpaid balance" }]}
+          format="kwd"
+        />
       </div>
 
       <div className="grid gap-6 lg:grid-cols-2">

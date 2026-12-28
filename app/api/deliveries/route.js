@@ -2,6 +2,7 @@ import { route, parseBody } from "@/lib/api/route";
 import { DELIVERY_EDIT_ROLES, DELIVERY_VIEW_ROLES } from "@/lib/billing";
 import { deliveryNoteSchema } from "@/lib/validations/billing";
 import { createDeliveryNote, listDeliveryNotes } from "@/lib/services/delivery.service";
+import { pageInfo, readPaging } from "@/lib/pagination";
 
 const STATUSES = ["PENDING", "DELIVERED", "CANCELLED"];
 
@@ -11,15 +12,17 @@ export const GET = route(
   async ({ request, scope }) => {
     const sp = new URL(request.url).searchParams;
     const status = sp.get("status");
-    const notes = await listDeliveryNotes(
+    const paging = readPaging(sp);
+    const { notes, total } = await listDeliveryNotes(
       {
         status: STATUSES.includes(status) ? status : undefined,
         orderId: sp.get("orderId") || undefined,
         search: sp.get("search")?.trim() || undefined,
       },
       scope,
+      paging,
     );
-    return { deliveryNotes: notes };
+    return { deliveryNotes: notes, pagination: pageInfo(total, paging) };
   },
   "GET /api/deliveries",
 );

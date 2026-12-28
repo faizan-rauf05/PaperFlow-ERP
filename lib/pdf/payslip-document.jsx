@@ -1,6 +1,6 @@
 import { Document, Page, View, Text, StyleSheet, renderToBuffer } from "@react-pdf/renderer";
 import { PdfBrand } from "@/lib/pdf/logo";
-import { monthLabel, overtimeTypeLabel, payMethodLabel } from "@/lib/payroll";
+import { monthLabel, overtimeTypeLabel, payMethodLabel, paySplit } from "@/lib/payroll";
 
 const COMPANY_NAME = process.env.COMPANY_NAME || "PaperFlow Manufacturing";
 
@@ -43,6 +43,7 @@ export function PayslipDocument({ line }) {
   const run = line.run;
   const bonuses = line.adjustments.filter((a) => a.kind === "BONUS");
   const deductions = line.adjustments.filter((a) => a.kind === "DEDUCTION");
+  const split = paySplit(line);
   return (
     <Document>
       <Page size="A4" style={s.page}>
@@ -64,7 +65,9 @@ export function PayslipDocument({ line }) {
           </View>
           <View>
             <Text style={[s.label, { textAlign: "right" }]}>Paid by</Text>
-            <Text style={[s.strong, { textAlign: "right" }]}>{payMethodLabel(line.paymentMethod)}</Text>
+            {split.bank > 0 && <Text style={[s.strong, { textAlign: "right" }]}>{`Bank transfer ${kwd(split.bank)}`}</Text>}
+            {split.cash > 0 && <Text style={[s.strong, { textAlign: "right" }]}>{`Cash ${kwd(split.cash)}`}</Text>}
+            {split.bank <= 0 && split.cash <= 0 && <Text style={[s.strong, { textAlign: "right" }]}>{payMethodLabel(line.paymentMethod)}</Text>}
             {line.paidAt ? <Text style={[s.muted, { textAlign: "right" }]}>Paid on {pdfDate(line.paidAt)}</Text> : null}
           </View>
         </View>

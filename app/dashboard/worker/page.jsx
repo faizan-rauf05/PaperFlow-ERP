@@ -9,7 +9,7 @@ import { computeSlitting } from "@/lib/slitting-math";
 import { workerStyles } from "./worker-dashboard.styles";
 import { TaskList } from "./components/task-list";
 import { StageForm } from "./components/stage-form";
-import { Button } from "@/components/ui/button";
+import { ViewTabs } from "@/components/shared/list-controls";
 import {
   factoryStock,
   handleConsumptionPayload,
@@ -410,25 +410,16 @@ export default function WorkerMobileDashboard() {
 
         {/* Tab Navigation Controls */}
         {!selectedTask && (
-          <div className="p-3 bg-muted/40 border-b flex items-center justify-center gap-2">
-            <Button
-              variant={activeTab === "available" ? "default" : "outline"}
-              size="sm"
-              onClick={() => setActiveTab("available")}
-              className="text-xs font-semibold"
-            >
-              <Hand className="h-3.5 w-3.5 mr-1.5" />
-              Available Stages ({availableStages.length})
-            </Button>
-            <Button
-              variant={activeTab === "mine" ? "default" : "outline"}
-              size="sm"
-              onClick={() => setActiveTab("mine")}
-              className="text-xs font-semibold"
-            >
-              <CheckCircle2 className="h-3.5 w-3.5 mr-1.5" />
-              My Active Stages ({myStages.length})
-            </Button>
+          <div className="px-3 pt-2">
+            <ViewTabs
+              value={activeTab}
+              onChange={setActiveTab}
+              label="Stages"
+              options={[
+                { value: "available", label: <><Hand className="h-4 w-4" /> Available Stages</>, count: availableStages.length },
+                { value: "mine", label: <><CheckCircle2 className="h-4 w-4" /> My Active Stages</>, count: myStages.length },
+              ]}
+            />
           </div>
         )}
 

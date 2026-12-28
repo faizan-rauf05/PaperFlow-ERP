@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { requireAdminOrManager, requireWarehouse } from "@/lib/apiAuth";
+import { requireAdminOrManager, requireInventoryView, requireWarehouse } from "@/lib/apiAuth";
 import { serializeModel } from "@/lib/serialize";
 import { canSeeCost, withoutMaterialCost, withoutReceiptCost } from "@/lib/api/cost-visibility";
 import { catalogMaterialSchema } from "@/lib/validations/inventory";
@@ -19,7 +19,7 @@ function errorResponse(error, label) {
 /** GET /api/materials/[id] — material with stock per location, its receipts and recent movements. */
 export async function GET(_request, { params }) {
   try {
-    const authResult = await requireWarehouse();
+    const authResult = await requireInventoryView();
     if (authResult.error) {
       return NextResponse.json(authResult.error.body, { status: authResult.error.status });
     }

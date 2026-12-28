@@ -1,5 +1,7 @@
 "use client";
 
+import { PaginationBar } from "@/components/shared/pagination-bar";
+import { useClientPaging } from "@/hooks/use-page-size";
 import { useCallback, useEffect, useState } from "react";
 import { Plus, Pencil, Trash2, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -20,6 +22,7 @@ import api, { getApiErrorMessage } from "@/lib/api/client";
 // import { bagSpecSchema } from "@/lib/validations/admin-forms";
 import { validateForm, clearFieldError, firstErrorMessage } from "@/lib/validations/form-utils";
 import { generateBagSpecCode } from "@/lib/order-progress";
+import { PageHeader } from "@/components/shared/page-header";
 
 const emptyForm = {
   name: "",
@@ -65,6 +68,7 @@ export default function BagSpecsPage() {
   const [errors, setErrors] = useState({});
   const [saving, setSaving] = useState(false);
   const [codeTouched, setCodeTouched] = useState(false);
+  const { rows: pageSpecs, bar } = useClientPaging(specs);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -171,15 +175,15 @@ export default function BagSpecsPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-2xl font-bold">Bag Specifications</h1>
-          <p className="text-muted-foreground">Product recipe: name, width, length, glue & handles</p>
-        </div>
-        <Button onClick={openCreate}>
-          <Plus className="h-4 w-4 mr-2" />Add bag spec
-        </Button>
-      </div>
+      <PageHeader
+        title="Bag Specifications"
+        description="Product recipe: name, width, length, glue & handles"
+        actions={
+          <Button size="sm" onClick={openCreate}>
+            <Plus className="h-4 w-4" /> Add bag spec
+          </Button>
+        }
+      />
 
       <div className="rounded-lg border">
         <Table>
@@ -206,7 +210,7 @@ export default function BagSpecsPage() {
                   No bag specifications yet
                 </TableCell>
               </TableRow>
-            ) : specs.map((s) => (
+            ) : pageSpecs.map((s) => (
               <TableRow key={s.id}>
                 <TableCell className="font-medium">{s.name}</TableCell>
                 <TableCell className="font-mono text-sm">{s.code}</TableCell>
@@ -230,6 +234,8 @@ export default function BagSpecsPage() {
           </TableBody>
         </Table>
       </div>
+
+      <PaginationBar {...bar} />
 
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
         <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
@@ -338,7 +344,7 @@ export default function BagSpecsPage() {
           <DialogFooter>
             <Button variant="outline" onClick={() => setDialogOpen(false)}>Cancel</Button>
             <Button onClick={handleSave} disabled={saving}>
-              {saving && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
+              {saving && <Loader2 className="h-4 w-4 animate-spin" />}
               {editing ? "Save" : "Create"}
             </Button>
           </DialogFooter>

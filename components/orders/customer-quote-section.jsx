@@ -20,15 +20,28 @@ import api, { getApiErrorMessage } from "@/lib/api/client";
 import { cn, formatDateTime } from "@/lib/utils";
 import { formatKWD } from "@/lib/currency";
 import { clicheDetailsLabel, clicheSizeLabel, lineNeedsCliche } from "@/lib/order-labels";
+import { StatusBadge } from "@/components/shared/status-badge";
+import { QUOTE_STATUS_META, isCustomerRejected } from "@/lib/order-status";
+import { CustomerRejectedActions } from "@/components/orders/customer-rejected-actions";
+import { toneClass } from "@/lib/status-tones";
 
 /**
  * Customer quote PDF + response recording + each line's cliché (chosen in
  * the proposal, read-only here) + send-to-production. Shared between Sales
  * and Admin/Manager order review — same controls, same behavior, wherever an
- * order is inspected — except send-to-production, which only Admin/Manager
- * may do (`canSendToProduction`).
+ * order is inspected — except send-to-production and making a new offer
+ * after the customer rejects, which only Admin/Manager may do
+ * (`canSendToProduction`, `canMakeOffer`). `editHref` links to this order's
+ * edit page; `onClosed` runs after the order is closed (archived).
  */
-export function CustomerQuoteSection({ order, onUpdate, canSendToProduction = true }) {
+export function CustomerQuoteSection({
+  order,
+  onUpdate,
+  canSendToProduction = true,
+  canMakeOffer = false,
+  editHref,
+  onClosed,
+}) {
   const [customerApproved, setCustomerApproved] = useState(true);
   const [approvalMethod, setApprovalMethod] = useState("");
   const [responseRemarks, setResponseRemarks] = useState("");
@@ -132,7 +145,8 @@ export function CustomerQuoteSection({ order, onUpdate, canSendToProduction = tr
           </h4>
           <div className="border rounded-md p-3 space-y-3 text-xs">
             {order.quoteApprovals.map((q, qIdx) => (
-              <div key={q.id || qIdx} className="flex items-center justify-between gap-3 rounded-md bg-muted/40 p-2.5">
+              <div key={q.id || qIdx} className="space-y-1.5">
+              <div className="flex items-center justify-between gap-3 rounded-md bg-muted/40 p-2.5">
                 <div className="flex items-center gap-2 min-w-0">
                   <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-primary/10 text-primary">
                     <FileText className="h-4 w-4" />
@@ -147,26 +161,47 @@ export function CustomerQuoteSection({ order, onUpdate, canSendToProduction = tr
                   </div>
                 </div>
                 <div className="flex items-center gap-2 shrink-0">
-                  <span
-                    className={cn(
-                      "rounded-full px-2 py-0.5 text-[10px] font-semibold",
-                      q.status === "APPROVED"
-                        ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-400"
-                        : q.status === "REJECTED"
-                          ? "bg-destructive/15 text-destructive"
-                          : q.status === "GENERATED"
-                            ? "bg-amber-500/15 text-amber-700 dark:text-amber-400"
-                            : "bg-violet-500/15 text-violet-700 dark:text-violet-400",
-                    )}
-                  >
-                    {q.status === "GENERATED" ? "NOT SENT" : q.status}
-                  </span>
+                  <StatusBadge tone={QUOTE_STATUS_META[q.status]?.tone}>
+                    {QUOTE_STATUS_META[q.status]?.label ?? q.status}
+                  </StatusBadge>
                   <Button asChild variant="outline" size="sm" className="h-8">
                     <a href={`/api/orders/${order.id}/quote-pdf`} target="_blank" rel="noreferrer">
-                      <FileDown className="h-3.5 w-3.5 mr-1.5" /> View PDF
+                      <FileDown className="h-3.5 w-3.5.5" /> View PDF
                     </a>
                   </Button>
                 </div>
+              </div>
+              {q.respondedAt && (
+                <div
+                  className={cn(
+                    "rounded-md border px-2.5 py-2 space-y-0.5",
+                    q.status === "REJECTED" ? toneClass("danger") : toneClass("success"),
+                  )}
+                >
+                  <p className="font-medium">
+                    Customer {q.status === "REJECTED" ? "rejected" : "approved"} this quote
+                    <span className="font-normal text-muted-foreground">
+                      {" "}
+                      · {formatDateTime(q.respondedAt)}
+                      {q.markedBy?.name ? ` · recorded by ${q.markedBy.name}` : ""}
+                      {q.approvalMethod ? ` · via ${q.approvalMethod}` : ""}
+                    </span>
+                  </p>
+                  {q.remarks ? (
+                    <p className="text-foreground">
+                      <span className="text-muted-foreground">Customer's notes: </span>
+                      {q.remarks}
+                    </p>
+                  ) : (
+                    <p className="text-muted-foreground italic">No notes were recorded.</p>
+                  )}
+                  {q.evidenceUrl && (
+                    <a href={q.evidenceUrl} target="_blank" rel="noreferrer" className="text-primary hover:underline">
+                      View evidence
+                    </a>
+                  )}
+                </div>
+              )}
               </div>
             ))}
 
@@ -179,9 +214,9 @@ export function CustomerQuoteSection({ order, onUpdate, canSendToProduction = tr
                   onClick={handleMarkQuoteSent}
                 >
                   {markingSent ? (
-                    <Loader2 className="h-3.5 w-3.5 mr-1 animate-spin" />
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
                   ) : (
-                    <Send className="h-3.5 w-3.5 mr-1" />
+                    <Send className="h-3.5 w-3.5" />
                   )}
                   Mark Quote as Sent
                 </Button>
@@ -189,6 +224,16 @@ export function CustomerQuoteSection({ order, onUpdate, canSendToProduction = tr
                   The quote is generated but hasn't been sent yet — confirm once you've actually shared it with the customer.
                 </p>
               </div>
+            )}
+
+            {isCustomerRejected(order) && !order.isArchived && (
+              <CustomerRejectedActions
+                order={order}
+                canMakeOffer={canMakeOffer}
+                editHref={editHref}
+                onUpdate={onUpdate}
+                onClosed={onClosed}
+              />
             )}
 
             {order.status === "PENDING_CUSTOMER_APPROVAL" && (
@@ -201,7 +246,7 @@ export function CustomerQuoteSection({ order, onUpdate, canSendToProduction = tr
                     onClick={() => setCustomerApproved(true)}
                     className="flex-1"
                   >
-                    <CheckCircle2 className="h-3.5 w-3.5 mr-1" /> Customer Approved
+                    <CheckCircle2 className="h-3.5 w-3.5" /> Customer Approved
                   </Button>
                   <Button
                     type="button"
@@ -210,7 +255,7 @@ export function CustomerQuoteSection({ order, onUpdate, canSendToProduction = tr
                     onClick={() => setCustomerApproved(false)}
                     className="flex-1"
                   >
-                    <XCircle className="h-3.5 w-3.5 mr-1" /> Customer Rejected
+                    <XCircle className="h-3.5 w-3.5" /> Customer Rejected
                   </Button>
                 </div>
                 <Input
@@ -251,9 +296,9 @@ export function CustomerQuoteSection({ order, onUpdate, canSendToProduction = tr
                   onClick={handleRecordCustomerResponse}
                 >
                   {recordingResponse ? (
-                    <Loader2 className="h-3.5 w-3.5 mr-1 animate-spin" />
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
                   ) : (
-                    <Stamp className="h-3.5 w-3.5 mr-1" />
+                    <Stamp className="h-3.5 w-3.5" />
                   )}
                   Record Customer Response
                 </Button>
@@ -289,7 +334,7 @@ export function CustomerQuoteSection({ order, onUpdate, canSendToProduction = tr
                 {Number(l.clicheCharge) > 0 && (
                   <span className="shrink-0 text-right">
                     <span className="block font-mono font-semibold">{formatKWD(l.clicheCharge)}</span>
-                    <span className="text-[11px] text-muted-foreground">Billed at cost</span>
+                    <span className="text-[11px] text-muted-foreground">Cost plus profit</span>
                   </span>
                 )}
               </div>
@@ -310,9 +355,9 @@ export function CustomerQuoteSection({ order, onUpdate, canSendToProduction = tr
                   onClick={handleSendToProduction}
                 >
                   {sendingToProduction ? (
-                    <Loader2 className="h-3.5 w-3.5 mr-1 animate-spin" />
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
                   ) : (
-                    <Send className="h-3.5 w-3.5 mr-1" />
+                    <Send className="h-3.5 w-3.5" />
                   )}
                   Send to Production
                 </Button>

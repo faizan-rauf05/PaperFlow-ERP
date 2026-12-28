@@ -19,8 +19,8 @@ import { formatQuantity } from "@/lib/material-catalog";
 import { MOVEMENT_TYPE_LABELS, MOVEMENT_TYPE_STYLE, STOCK_LOCATION_OPTIONS } from "@/lib/stock-locations";
 import { inventoryConfigFor } from "@/lib/inventory-routes";
 import { LocationBadge } from "./stock-figures";
-
-const PAGE_SIZE = 50;
+import { PaginationBar } from "@/components/shared/pagination-bar";
+import { usePaging } from "@/hooks/use-page-size";
 
 /**
  * Stock movements (the ledger), newest first, filterable by location and
@@ -30,20 +30,16 @@ export function MovementHistory({ role, materialId = null, reloadKey = 0, compac
   const config = inventoryConfigFor(role);
   const [location, setLocation] = useState("ALL");
   const [type, setType] = useState("ALL");
-  const [page, setPage] = useState(1);
+  const { page, setPage, pageSize, setPageSize } = usePaging(`${location}|${type}|${materialId}`);
   const [data, setData] = useState({ movements: [], totalPages: 1, total: 0 });
   const [loading, setLoading] = useState(true);
-
-  useEffect(() => {
-    setPage(1);
-  }, [location, type, materialId]);
 
   useEffect(() => {
     let cancelled = false;
     setLoading(true);
     const params = {
       page,
-      limit: PAGE_SIZE,
+      limit: pageSize,
       ...(materialId ? { materialId } : {}),
       ...(location !== "ALL" ? { location } : {}),
       ...(type !== "ALL" ? { type } : {}),
@@ -56,7 +52,7 @@ export function MovementHistory({ role, materialId = null, reloadKey = 0, compac
     return () => {
       cancelled = true;
     };
-  }, [page, location, type, materialId, reloadKey]);
+  }, [page, pageSize, location, type, materialId, reloadKey]);
 
   return (
     <div className="space-y-3">
@@ -160,19 +156,7 @@ export function MovementHistory({ role, materialId = null, reloadKey = 0, compac
         </table>
       </div>
 
-      {data.totalPages > 1 && (
-        <div className="flex items-center justify-end gap-2 text-sm">
-          <Button variant="outline" size="sm" disabled={page <= 1} onClick={() => setPage((p) => p - 1)}>
-            Previous
-          </Button>
-          <span className="text-muted-foreground">
-            Page {page} of {data.totalPages}
-          </span>
-          <Button variant="outline" size="sm" disabled={page >= data.totalPages} onClick={() => setPage((p) => p + 1)}>
-            Next
-          </Button>
-        </div>
-      )}
+      <PaginationBar page={page} pageSize={pageSize} total={data.total} totalPages={data.totalPages} loading={loading} onPage={setPage} onPageSize={setPageSize} />
     </div>
   );
 }

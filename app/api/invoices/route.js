@@ -2,6 +2,7 @@ import { route, parseBody } from "@/lib/api/route";
 import { BILLING_EDIT_ROLES, BILLING_VIEW_ROLES } from "@/lib/billing";
 import { issueInvoiceSchema } from "@/lib/validations/billing";
 import { issueInvoice, listInvoices } from "@/lib/services/invoice.service";
+import { pageInfo, readPaging } from "@/lib/pagination";
 
 const STATES = ["open", "overdue", "paid", "void"];
 
@@ -11,15 +12,17 @@ export const GET = route(
   async ({ request, scope }) => {
     const sp = new URL(request.url).searchParams;
     const state = sp.get("state");
-    const invoices = await listInvoices(
+    const paging = readPaging(sp);
+    const { invoices, total, outstanding } = await listInvoices(
       {
         state: STATES.includes(state) ? state : undefined,
         orderId: sp.get("orderId") || undefined,
         search: sp.get("search")?.trim() || undefined,
       },
       scope,
+      paging,
     );
-    return { invoices };
+    return { invoices, outstanding, pagination: pageInfo(total, paging) };
   },
   "GET /api/invoices",
 );

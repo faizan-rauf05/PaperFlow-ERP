@@ -17,6 +17,7 @@ import {
   Receipt,
   UserRound,
   Wallet,
+  FileText,
 } from "lucide-react";
 
 const navigation = [
@@ -30,6 +31,7 @@ const navigation = [
 
   { name: "Customers", href: "/dashboard/admin/customers", icon: Contact, group: "Business" },
   { name: "Suppliers", href: "/dashboard/admin/suppliers", icon: Building2, group: "Business" },
+  { name: "Supplier Bills", href: "/dashboard/admin/supplier-bills", icon: FileText, group: "Business" },
 
   { name: "Machines", href: "/dashboard/admin/machines", icon: Cog, group: "Factory" },
   { name: "Defect Types", href: "/dashboard/admin/defect-types", icon: ShieldAlert, group: "Factory" },

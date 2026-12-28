@@ -6,7 +6,6 @@ import { toast } from "sonner";
 import {
   Menu,
   Bell,
-  Search,
   User,
   LogOut,
   Settings,
@@ -15,7 +14,7 @@ import {
   PanelLeft,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { GlobalSearch } from "./global-search";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import {
   DropdownMenu,
@@ -30,20 +29,9 @@ import { ThemeToggle } from "@/components/theme-toggle";
 import { useSidebar } from "./dashboard-shell";
 import { cn } from "@/lib/utils";
 import api from "@/lib/api/client";
+import { NotificationItem } from "@/components/notifications/notification-item";
 
 const POLL_INTERVAL_MS = 30000;
-
-function timeAgo(dateStr) {
-  const diffMs = Date.now() - new Date(dateStr).getTime();
-  const sec = Math.floor(diffMs / 1000);
-  if (sec < 60) return "just now";
-  const min = Math.floor(sec / 60);
-  if (min < 60) return `${min} minute${min === 1 ? "" : "s"} ago`;
-  const hr = Math.floor(min / 60);
-  if (hr < 24) return `${hr} hour${hr === 1 ? "" : "s"} ago`;
-  const day = Math.floor(hr / 24);
-  return `${day} day${day === 1 ? "" : "s"} ago`;
-}
 
 /** Short synthesized chime — avoids shipping/hosting an audio asset. */
 function playChime() {
@@ -76,13 +64,13 @@ export function Header({
   onToggleSidebar,
   onLogout,
 }) {
-  const [searchQuery, setSearchQuery] = useState("");
   const { sidebarOpen } = useSidebar();
   const router = useRouter();
 
   const [notifications, setNotifications] = useState([]);
   const [unreadCount, setUnreadCount] = useState(0);
   const [loadingNotifications, setLoadingNotifications] = useState(true);
+  const [onlyUnread, setOnlyUnread] = useState(false);
   const prevUnreadCountRef = useRef(null);
 
   const fetchNotifications = useCallback(async () => {
@@ -114,6 +102,8 @@ export function Header({
     const interval = setInterval(fetchNotifications, POLL_INTERVAL_MS);
     return () => clearInterval(interval);
   }, [fetchNotifications]);
+
+  const visibleNotifications = onlyUnread ? notifications.filter((n) => !n.read) : notifications;
 
   const handleNotificationClick = (n) => {
     if (!n.read) {
@@ -171,16 +161,7 @@ export function Header({
 
       {/* Search */}
       <div className="flex-1 max-w-md">
-        <div className="relative">
-          <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-          <Input
-            type="search"
-            placeholder="Search orders, products, machines..."
-            className="pl-10 bg-muted/50"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-          />
-        </div>
+        <GlobalSearch role={userRole?.toUpperCase()} />
       </div>
 
       {/* Right side */}
@@ -199,8 +180,8 @@ export function Header({
               )}
             </Button>
           </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="w-80">
-            <div className="flex items-center justify-between px-2 py-1.5">
+          <DropdownMenuContent align="end" className="w-[26rem] max-w-[calc(100vw-1rem)] p-0">
+            <div className="flex items-center justify-between px-3 py-2">
               <DropdownMenuLabel className="p-0">Notifications</DropdownMenuLabel>
               {unreadCount > 0 && (
                 <Button
@@ -213,45 +194,60 @@ export function Header({
                 </Button>
               )}
             </div>
-            <DropdownMenuSeparator />
-            <ScrollArea className="h-80">
+            <div className="flex gap-1 px-3 pb-2" role="group" aria-label="Show">
+              {[
+                { key: false, label: "All" },
+                { key: true, label: `Unread${unreadCount ? ` (${unreadCount})` : ""}` },
+              ].map((f) => (
+                <button
+                  key={String(f.key)}
+                  type="button"
+                  aria-pressed={onlyUnread === f.key}
+                  onClick={(e) => {
+                    e.preventDefault();
+                    setOnlyUnread(f.key);
+                  }}
+                  className={cn(
+                    "rounded-full border px-3 py-0.5 text-xs transition-colors",
+                    onlyUnread === f.key
+                      ? "border-primary bg-primary text-primary-foreground"
+                      : "text-muted-foreground hover:text-foreground",
+                  )}
+                >
+                  {f.label}
+                </button>
+              ))}
+            </div>
+            <DropdownMenuSeparator className="m-0" />
+            <ScrollArea className="h-96">
               {loadingNotifications ? (
-                <div className="py-6 text-center text-sm text-muted-foreground">
-                  Loading…
-                </div>
-              ) : notifications.length === 0 ? (
-                <div className="py-6 text-center text-sm text-muted-foreground">
-                  No notifications yet
+                <div className="py-6 text-center text-sm text-muted-foreground">Loading…</div>
+              ) : visibleNotifications.length === 0 ? (
+                <div className="py-10 text-center text-sm text-muted-foreground">
+                  {onlyUnread ? "You're all caught up" : "No notifications yet"}
                 </div>
               ) : (
-                notifications.map((n) => (
+                visibleNotifications.map((n) => (
                   <DropdownMenuItem
                     key={n.id}
-                    className={cn(
-                      "flex items-start gap-2 py-3 cursor-pointer",
-                      !n.read && "bg-muted/50",
-                    )}
+                    className={cn("cursor-pointer rounded-none border-b px-3 py-3 last:border-b-0", !n.read && "bg-muted/40")}
                     onSelect={(e) => {
                       e.preventDefault();
                       handleNotificationClick(n);
                     }}
                   >
-                    {!n.read && (
-                      <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-primary" />
-                    )}
-                    <div className={cn("flex-1 min-w-0 flex flex-col gap-0.5", n.read && "pl-3.5")}>
-                      <span className="text-sm font-medium truncate">{n.title}</span>
-                      <span className="text-caption truncate">
-                        {n.message}
-                      </span>
-                      <span className="text-caption">
-                        {timeAgo(n.createdAt)}
-                      </span>
-                    </div>
+                    <NotificationItem notification={n} />
                   </DropdownMenuItem>
                 ))
               )}
             </ScrollArea>
+            <DropdownMenuSeparator className="m-0" />
+            <DropdownMenuItem
+              className="cursor-pointer justify-center rounded-none py-2.5 text-sm font-medium text-primary"
+              onSelect={() => router.push(`/dashboard/${String(userRole).toLowerCase()}/notifications`)}
+            >
+              View all notifications
+            </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
 

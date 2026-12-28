@@ -58,6 +58,15 @@ export function CostPerUnit({ amount, unit }) {
  */
 export function StockRowMenu({ material, config, onMove, onAdjust }) {
   const isPaper = material.materialType === "PAPER_ROLL";
+  if (config.readOnly) {
+    return (
+      <Button asChild variant="ghost" size="icon-sm" aria-label="Open" onClick={(e) => e.stopPropagation()}>
+        <Link href={config.materialHref(material.id)}>
+          <Eye className="h-4 w-4" />
+        </Link>
+      </Button>
+    );
+  }
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>

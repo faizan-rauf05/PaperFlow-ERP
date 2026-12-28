@@ -20,6 +20,7 @@ import { cn } from "@/lib/utils";
 import { EmployeeStatusBadge } from "./badges";
 import { PayCard } from "./pay-card";
 import { PortalAccessCard } from "./portal-access-card";
+import { toneClass } from "@/lib/status-tones";
 
 function Section({ title, children }) {
   return (
@@ -33,8 +34,8 @@ function Section({ title, children }) {
 }
 
 const EXPIRY_STYLE = {
-  expired: "bg-destructive/15 text-destructive",
-  soon: "bg-amber-500/15 text-amber-800 dark:text-amber-300",
+  expired: toneClass("danger"),
+  soon: toneClass("attention"),
 };
 
 /** A document's expiry date, with a flag when it has passed or is close. */

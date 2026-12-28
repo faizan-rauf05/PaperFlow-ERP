@@ -68,7 +68,7 @@ export function ProofPhotosInput({ value, onChange, disabled = false }) {
         disabled={disabled || uploading}
         onClick={() => inputRef.current?.click()}
       >
-        {uploading ? <Loader2 className="h-4 w-4 mr-1.5 animate-spin" /> : <Camera className="h-4 w-4 mr-1.5" />}
+        {uploading ? <Loader2 className="h-4 w-4.5 animate-spin" /> : <Camera className="h-4 w-4.5" />}
         {value.length ? "Add photo" : "Upload proof photo"}
       </Button>
     </div>

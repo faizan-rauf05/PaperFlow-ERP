@@ -2,18 +2,20 @@ import Link from "next/link";
 import { AlertTriangle, Banknote, ChevronRight, FileText, Receipt, Wallet } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { PAYMENT_METHOD_LABELS, formatKwd } from "@/lib/billing";
+import { formatBalances } from "@/lib/supplier-billing";
 import { formatBusinessShortDate } from "@/lib/business-time";
 import { getFinanceDashboard } from "@/lib/services/finance-dashboard.service";
 import { RefreshButton } from "@/components/dashboard/refresh-button";
+import { ColumnsChartCard, DonutCard, RankedBarsCard } from "@/components/dashboard/charts";
 
 const BASE = "/dashboard/finance";
 const oneDecimal = new Intl.NumberFormat("en-US", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
-const plural = (n, one) => `${n} ${n === 1 ? one : `${one}s`}`;
+const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
-export async function FinanceDashboardContent() {
+export async function FinanceDashboardContent({ range }) {
   let data;
   try {
-    data = await getFinanceDashboard();
+    data = await getFinanceDashboard(range);
   } catch (error) {
     console.error("Finance dashboard failed to load:", error);
     return (
@@ -28,8 +30,8 @@ export async function FinanceDashboardContent() {
   const date = (iso) => (iso ? formatBusinessShortDate(new Date(iso), now) : "—");
   const collectedNote =
     data.collected.changePercent == null
-      ? `${plural(data.collected.payments, "payment")} this month`
-      : `${data.collected.changePercent >= 0 ? "+" : ""}${oneDecimal.format(data.collected.changePercent)}% vs same period last month`;
+      ? `${plural(data.collected.payments, "payment")} ${range.label.toLowerCase()}`
+      : `${data.collected.changePercent >= 0 ? "+" : ""}${oneDecimal.format(data.collected.changePercent)}% vs ${range.versus}`;
 
   const kpis = [
     {
@@ -47,7 +49,7 @@ export async function FinanceDashboardContent() {
       critical: data.overdue.invoices > 0,
       href: `${BASE}/invoices?tab=overdue`,
     },
-    { title: "Collected This Month", value: formatKwd(data.collected.amount), note: collectedNote, icon: Banknote },
+    { title: `Collected · ${range.label}`, value: formatKwd(data.collected.amount), note: collectedNote, icon: Banknote },
     {
       title: "To Invoice",
       value: String(data.readyToInvoice),
@@ -77,10 +79,65 @@ export async function FinanceDashboardContent() {
         ))}
       </div>
 
+      <Link
+        href={`${BASE}/supplier-bills`}
+        className="flex flex-wrap items-center gap-x-6 gap-y-1 rounded-lg border bg-card px-4 py-3 text-sm transition-colors hover:bg-muted/40"
+      >
+        <span className="font-medium">Owed to suppliers</span>
+        <span className="tabular-nums">{formatBalances(data.payable.owed)}</span>
+        <span className={cn("tabular-nums", Object.values(data.payable.overdue).some((v) => v > 0) ? "text-destructive" : "text-muted-foreground")}>
+          Overdue: {formatBalances(data.payable.overdue)}
+        </span>
+        <span className="text-muted-foreground">
+          {plural(data.payable.unbilledCount, "delivery", "deliveries")} received, not billed yet
+        </span>
+        <ChevronRight className="ml-auto h-4 w-4 text-muted-foreground/60" />
+      </Link>
+
       <p className="text-sm text-muted-foreground">
-        Invoiced this month: <span className="font-medium text-foreground">{formatKwd(data.invoicedThisMonth.amount)}</span> across{" "}
-        {plural(data.invoicedThisMonth.invoices, "invoice")}.
+        Invoiced {range.label.toLowerCase()}: <span className="font-medium text-foreground">{formatKwd(data.invoiced.amount)}</span> across{" "}
+        {plural(data.invoiced.invoices, "invoice")}. Outstanding, overdue and to-invoice are balances right now.
       </p>
+
+      <div className="grid gap-6 lg:grid-cols-3">
+        <div className="lg:col-span-2">
+          <ColumnsChartCard
+            title="Invoiced and collected"
+            subtitle="Per month, last 6 months (KWD)"
+            data={data.charts.moneyTrend}
+            series={[
+              { key: "invoiced", label: "Invoiced" },
+              { key: "collected", label: "Collected" },
+            ]}
+            format="kwd"
+          />
+        </div>
+        <DonutCard
+          title={`Collected · ${range.label}`}
+          subtitle="Payments by method"
+          data={data.charts.methods.map((m) => ({ name: PAYMENT_METHOD_LABELS[m.method], value: m.value }))}
+          format="kwd"
+          centerLabel="KWD"
+          emptyText="No payments in this period."
+        />
+      </div>
+
+      <div className="grid gap-6 lg:grid-cols-2">
+        <ColumnsChartCard
+          title="Unpaid invoices by age"
+          subtitle="What customers owe, by how late it is (KWD)"
+          data={data.charts.aging.map((b) => ({ label: b.label, owed: b.value }))}
+          series={[{ key: "owed", label: "Unpaid balance" }]}
+          format="kwd"
+        />
+        <RankedBarsCard
+          title="Customers owing the most"
+          subtitle="Unpaid balance (KWD)"
+          data={data.charts.debtors}
+          format="kwd"
+          emptyText="No unpaid invoices."
+        />
+      </div>
 
       <div className="grid gap-6 lg:grid-cols-3">
         <Panel title="Overdue invoices" href={`${BASE}/invoices?tab=overdue`} empty="Nothing overdue." items={data.overdueList}>
@@ -106,7 +163,7 @@ export async function FinanceDashboardContent() {
             />
           )}
         </Panel>
-        <Panel title="Recent payments" href={`${BASE}/invoices?tab=paid`} empty="No payments recorded yet." items={data.recentPayments}>
+        <Panel title="Recent payments" href={`${BASE}/invoices?tab=paid`} empty="No payments in this period." items={data.recentPayments}>
           {(pay) => (
             <Row
               key={pay.id}

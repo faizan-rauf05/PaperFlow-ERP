@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { requireWarehouse } from "@/lib/apiAuth";
+import { requireInventoryView } from "@/lib/apiAuth";
 import { serializeModel } from "@/lib/serialize";
 
 /**
@@ -9,7 +9,7 @@ import { serializeModel } from "@/lib/serialize";
  */
 export async function GET(request) {
   try {
-    const authResult = await requireWarehouse();
+    const authResult = await requireInventoryView();
     if (authResult.error) {
       return NextResponse.json(authResult.error.body, { status: authResult.error.status });
     }

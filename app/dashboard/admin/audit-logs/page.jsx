@@ -1,5 +1,7 @@
 'use client'
 
+import { PaginationBar } from '@/components/shared/pagination-bar'
+import { usePaging } from '@/hooks/use-page-size'
 import { useCallback, useEffect, useState } from 'react'
 import {
   ChevronLeft,
@@ -34,14 +36,8 @@ import {
   getModelLabel,
 } from '@/lib/audit-display'
 import { formatDateTime, cn } from '@/lib/utils'
+import { PageHeader } from "@/components/shared/page-header";
 
-const PAGE_SIZE = 20
-
-function getPageNumbers(current, total) {
-  if (total <= 7) return Array.from({ length: total }, (_, i) => i + 1)
-  const pages = new Set([1, total, current, current - 1, current + 1])
-  return [...pages].filter((p) => p >= 1 && p <= total).sort((a, b) => a - b)
-}
 
 function AuditLogEntry({ log }) {
   const meta = getActionMeta(log.action)
@@ -142,7 +138,8 @@ export default function AuditLogsPage() {
   const [logs, setLogs] = useState([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
-  const [page, setPage] = useState(1)
+  const [filtersVersion, setFiltersVersion] = useState(0)
+  const { page, setPage, pageSize, setPageSize } = usePaging(String(filtersVersion))
   const [total, setTotal] = useState(0)
   const [totalPages, setTotalPages] = useState(1)
   const [users, setUsers] = useState([])
@@ -151,13 +148,12 @@ export default function AuditLogsPage() {
   const [dateTo, setDateTo] = useState('')
   const [userId, setUserId] = useState('all')
   const [action, setAction] = useState('all')
-  const [filtersVersion, setFiltersVersion] = useState(0)
 
   const fetchLogs = useCallback(async () => {
     setLoading(true)
     setError('')
     try {
-      const params = { page, limit: PAGE_SIZE }
+      const params = { page, limit: pageSize }
       if (userId && userId !== 'all') params.userId = userId
       if (action && action !== 'all') params.action = action
       if (dateFrom) params.from = new Date(dateFrom).toISOString()
@@ -176,7 +172,7 @@ export default function AuditLogsPage() {
     } finally {
       setLoading(false)
     }
-  }, [page, userId, action, dateFrom, dateTo, filtersVersion])
+  }, [page, pageSize, userId, action, dateFrom, dateTo, filtersVersion])
 
   useEffect(() => {
     api
@@ -190,7 +186,6 @@ export default function AuditLogsPage() {
   }, [fetchLogs])
 
   const handleApplyFilters = () => {
-    setPage(1)
     setFiltersVersion((v) => v + 1)
   }
 
@@ -199,22 +194,15 @@ export default function AuditLogsPage() {
     setDateTo('')
     setUserId('all')
     setAction('all')
-    setPage(1)
     setFiltersVersion((v) => v + 1)
   }
 
-  const pageNumbers = getPageNumbers(page, totalPages)
-  const rangeStart = total === 0 ? 0 : (page - 1) * PAGE_SIZE + 1
-  const rangeEnd = Math.min(page * PAGE_SIZE, total)
-
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold tracking-tight">Audit Logs</h1>
-        <p className="text-sm text-muted-foreground mt-1">
-          Track who did what across the system — newest activity first
-        </p>
-      </div>
+      <PageHeader
+        title="Audit Logs"
+        description="Track who did what across the system — newest activity first"
+      />
 
       {error && (
         <div className="rounded-lg border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm text-destructive">
@@ -303,50 +291,7 @@ export default function AuditLogsPage() {
         )}
       </div>
 
-      {!loading && total > 0 && (
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-          <p className="text-sm text-muted-foreground">
-            Showing {rangeStart}–{rangeEnd} of {total} entries
-          </p>
-          <div className="flex items-center gap-2">
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={page <= 1}
-              onClick={() => setPage((p) => p - 1)}
-            >
-              <ChevronLeft className="h-4 w-4 mr-1" />
-              Previous
-            </Button>
-            <div className="flex items-center gap-1">
-              {pageNumbers.map((num, i) => (
-                <span key={num} className="flex items-center">
-                  {i > 0 && pageNumbers[i - 1] !== num - 1 && (
-                    <span className="px-1 text-muted-foreground">…</span>
-                  )}
-                  <Button
-                    variant={page === num ? 'default' : 'outline'}
-                    size="sm"
-                    className="min-w-9"
-                    onClick={() => setPage(num)}
-                  >
-                    {num}
-                  </Button>
-                </span>
-              ))}
-            </div>
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={page >= totalPages}
-              onClick={() => setPage((p) => p + 1)}
-            >
-              Next
-              <ChevronRight className="h-4 w-4 ml-1" />
-            </Button>
-          </div>
-        </div>
-      )}
+      <PaginationBar page={page} pageSize={pageSize} total={total} totalPages={totalPages} loading={loading} onPage={setPage} onPageSize={setPageSize} />
     </div>
   )
 }

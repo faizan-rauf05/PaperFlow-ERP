@@ -54,7 +54,7 @@ export async function PUT(request, { params }) {
     console.error("PUT /api/orders/[id] error:", error);
     return NextResponse.json(
       { error: error.message || "Failed to update order" },
-      { status: 400 },
+      { status: error.status || 400 },
     );
   }
 }

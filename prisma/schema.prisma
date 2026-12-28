@@ -51,6 +51,10 @@ model User {
   deliveredDeliveryNotes   DeliveryNote[]          @relation("DeliveryNoteDeliveredBy")
   createdInvoices          Invoice[]               @relation("InvoiceCreatedBy")
   recordedPayments         Payment[]               @relation("PaymentRecordedBy")
+  createdSupplierBills     SupplierBill[]          @relation("SupplierBillCreatedBy")
+  recordedSupplierPayments SupplierPayment[]       @relation("SupplierPaymentRecordedBy")
+  assignedCustomers        Customer[]              @relation("CustomerSalesRep")
+  orderEvents              OrderEvent[]            @relation("OrderEventActor")
 }
 
 model PasswordResetToken {
@@ -194,36 +198,43 @@ model Material {
 /// that delivery (pack size, batch, price, label photo) and owns the RECEIPT
 /// ledger entry that adds its quantity to stock.
 model StockReceipt {
-  id             String                @id @default(cuid())
-  materialId     String
-  material       Material              @relation(fields: [materialId], references: [id])
-  location       StockLocation
+  id                  String                @id @default(cuid())
+  materialId          String
+  material            Material              @relation(fields: [materialId], references: [id])
+  location            StockLocation
   /// Total received, in the material's unit (= packSize × packCount when packed).
-  quantity       Decimal               @db.Decimal(14, 4)
-  packSize       Decimal?              @db.Decimal(14, 4)
-  packCount      Int?
-  batchNo        String?
-  batchDate      DateTime?
-  receivedAt     DateTime
+  quantity            Decimal               @db.Decimal(14, 4)
+  packSize            Decimal?              @db.Decimal(14, 4)
+  packCount           Int?
+  batchNo             String?
+  batchDate           DateTime?
+  receivedAt          DateTime
   // Price as entered, plus the KWD conversion that applied (audit snapshot)
-  costCurrency   CostCurrency
-  costEntryBasis CostEntryBasis
-  costAmount     Decimal               @db.Decimal(14, 4)
-  exchangeRate   Decimal?              @db.Decimal(10, 6)
-  rateDate       DateTime?
-  unitCostKwd    Decimal               @db.Decimal(14, 6)
-  totalCostKwd   Decimal               @db.Decimal(14, 4)
-  labelImageUrl  String?
-  notes          String?
-  receivedById   String?
-  receivedBy     User?                 @relation("StockReceiptReceivedBy", fields: [receivedById], references: [id], onDelete: SetNull)
-  createdAt      DateTime              @default(now())
-  updatedAt      DateTime              @updatedAt
-  transaction    InventoryTransaction?
+  costCurrency        CostCurrency
+  costEntryBasis      CostEntryBasis
+  costAmount          Decimal               @db.Decimal(14, 4)
+  exchangeRate        Decimal?              @db.Decimal(10, 6)
+  rateDate            DateTime?
+  unitCostKwd         Decimal               @db.Decimal(14, 6)
+  totalCostKwd        Decimal               @db.Decimal(14, 4)
+  labelImageUrl       String?
+  notes               String?
+  /// The supplier's invoice number / date as printed on the delivery paperwork.
+  supplierInvoiceNo   String?
+  supplierInvoiceDate DateTime?             @db.Date
+  /// The supplier bill this delivery is part of (set by Finance); null = not billed yet.
+  billId              String?
+  bill                SupplierBill?         @relation(fields: [billId], references: [id], onDelete: SetNull)
+  receivedById        String?
+  receivedBy          User?                 @relation("StockReceiptReceivedBy", fields: [receivedById], references: [id], onDelete: SetNull)
+  createdAt           DateTime              @default(now())
+  updatedAt           DateTime              @updatedAt
+  transaction         InventoryTransaction?
 
   @@unique([materialId, batchNo, batchDate])
   @@index([materialId])
   @@index([receivedAt])
+  @@index([billId])
 }
 
 /// Stock ledger. `quantity` is signed (+ into / − out of `location`), so stock
@@ -293,19 +304,23 @@ model MachineDowntime {
 }
 
 model Customer {
-  id        String            @id @default(cuid())
-  name      String
-  phone     String?
-  email     String?
-  address   String?
-  notes     String?
-  createdAt DateTime          @default(now())
-  updatedAt DateTime          @updatedAt
-  orders    ProductionOrder[]
-  cliches   Cliche[]
-  invoices  Invoice[]
+  id         String            @id @default(cuid())
+  name       String
+  phone      String?
+  email      String?
+  address    String?
+  notes      String?
+  /// The sales person who looks after this customer; Sales only see their own customers.
+  salesRepId String?
+  salesRep   User?             @relation("CustomerSalesRep", fields: [salesRepId], references: [id], onDelete: SetNull)
+  createdAt  DateTime          @default(now())
+  updatedAt  DateTime          @updatedAt
+  orders     ProductionOrder[]
+  cliches    Cliche[]
+  invoices   Invoice[]
 
   @@index([name])
+  @@index([salesRepId])
 }
 
 enum StageType {
@@ -422,6 +437,7 @@ model ProductionOrder {
   addedCliches     Cliche[]                @relation("ClicheOriginOrder")
   deliveryNotes    DeliveryNote[]
   invoices         Invoice[]
+  events           OrderEvent[]
 
   @@index([status])
   @@index([customerId])
@@ -429,6 +445,14 @@ model ProductionOrder {
   @@index([assignedWorkerId])
   @@index([priority])
   @@index([isArchived])
+  @@index([createdAt])
+  @@index([salesRepId, createdAt])
+}
+
+enum HandleType {
+  NONE
+  TWISTED
+  FLAT
 }
 
 model OrderLine {
@@ -442,7 +466,9 @@ model OrderLine {
   widthCm            Decimal?            @db.Decimal(10, 2)
   baseCm             Decimal?            @db.Decimal(10, 2)
   quantity           Decimal?            @db.Decimal(14, 4)
-  withHandle         Boolean             @default(false)
+  handleType         HandleType          @default(NONE)
+  /// Paper requirement in grams per square metre; the paper is picked from inventory to match.
+  paperGsm           Int                 @default(60)
   paperType          String?
   paperColor         String?
   colorCount         Int                 @default(0)
@@ -458,6 +484,12 @@ model OrderLine {
   /// Cost of a cliche purchased for this line, billed to the customer at cost
   /// (part of the order subtotal). Null when the cliche is reused or supplied.
   clicheCharge       Decimal?            @db.Decimal(14, 4)
+  /// Profit added on top of the calculated cliche cost, in percent.
+  clicheProfitPct    Decimal?            @db.Decimal(7, 2)
+  /// Discount given on this line's cliche, as an amount; shown on the quote as a discount.
+  clicheDiscount     Decimal?            @db.Decimal(14, 4)
+  /// The price the approver set for this line, when it differs from the proposed lineTotal.
+  approvedLineTotal  Decimal?            @db.Decimal(14, 4)
   createdAt          DateTime            @default(now())
   updatedAt          DateTime            @updatedAt
   stages             ProductionStage[]
@@ -566,6 +598,7 @@ model CustomerQuoteApproval {
   createdAt      DateTime               @default(now())
 
   @@index([orderId])
+  @@index([status, respondedAt])
 }
 
 model Cliche {
@@ -676,6 +709,7 @@ model ProductionStage {
   @@index([orderLineId])
   @@index([workerId])
   @@index([status])
+  @@index([stageType, status, completedAt])
 }
 
 enum ConsumptionKind {
@@ -792,17 +826,71 @@ model Notification {
 }
 
 model Supplier {
-  id            String     @id @default(cuid())
+  id            String         @id @default(cuid())
   name          String
   contactPerson String?
   email         String?
   contactNumber String?
   address       String?
   notes         String?
-  isActive      Boolean    @default(true)
-  createdAt     DateTime   @default(now())
-  updatedAt     DateTime   @updatedAt
+  isActive      Boolean        @default(true)
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
   materials     Material[]
+  bills         SupplierBill[]
+}
+
+// ─── Supplier bill → Supplier payment (what we owe and what we paid) ───────
+
+/// What a supplier billed us for one or more deliveries. Held in the currency
+/// the supplier billed in (KWD, USD or EUR); payments are in that same
+/// currency, so a balance never needs an exchange rate.
+model SupplierBill {
+  id             String               @id @default(cuid())
+  /// The supplier's own invoice number.
+  billNo         String
+  supplierId     String
+  supplier       Supplier             @relation(fields: [supplierId], references: [id])
+  billDate       DateTime             @db.Date
+  dueDate        DateTime?            @db.Date
+  currency       CostCurrency
+  total          Decimal              @db.Decimal(14, 3)
+  amountPaid     Decimal              @default(0) @db.Decimal(14, 3)
+  paymentStatus  InvoicePaymentStatus @default(UNPAID)
+  /// Photos/scans of the supplier's invoice.
+  attachmentUrls Json?
+  notes          String?
+  createdById    String?
+  createdBy      User?                @relation("SupplierBillCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  createdAt      DateTime             @default(now())
+  updatedAt      DateTime             @updatedAt
+  receipts       StockReceipt[]
+  payments       SupplierPayment[]
+
+  @@unique([supplierId, billNo])
+  @@index([supplierId])
+  @@index([paymentStatus])
+  @@index([dueDate])
+}
+
+model SupplierPayment {
+  id           String        @id @default(cuid())
+  billId       String
+  bill         SupplierBill  @relation(fields: [billId], references: [id])
+  /// In the bill's currency.
+  amount       Decimal       @db.Decimal(14, 3)
+  method       PaymentMethod
+  paidAt       DateTime
+  /// Cheque number, transfer reference…
+  reference    String?
+  notes        String?
+  proofUrls    Json?
+  recordedById String?
+  recordedBy   User?         @relation("SupplierPaymentRecordedBy", fields: [recordedById], references: [id], onDelete: SetNull)
+  createdAt    DateTime      @default(now())
+
+  @@index([billId])
+  @@index([paidAt])
 }
 
 // ─── Delivery → Invoice → Payment ─────────────────────────────────────────
@@ -903,6 +991,7 @@ model Invoice {
   @@index([customerId])
   @@index([status, paymentStatus])
   @@index([dueDate])
+  @@index([issueDate])
 }
 
 model InvoiceLine {
@@ -1100,4 +1189,20 @@ model PayrollAdjustment {
   note   String
 
   @@index([lineId])
+}
+
+/// One entry in an order's history: what changed, who changed it, when, and why.
+model OrderEvent {
+  id        String          @id @default(cuid())
+  orderId   String
+  order     ProductionOrder @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  actorId   String?
+  actor     User?           @relation("OrderEventActor", fields: [actorId], references: [id], onDelete: SetNull)
+  type      String
+  summary   String
+  remarks   String?
+  changes   Json?
+  createdAt DateTime        @default(now())
+
+  @@index([orderId, createdAt])
 }

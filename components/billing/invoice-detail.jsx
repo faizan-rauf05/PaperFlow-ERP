@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { ArrowLeft, Banknote, FileDown, Loader2, Trash2, XCircle } from "lucide-react";
+import { ArrowLeft, Banknote, FileDown, Loader2, Scale, Trash2, XCircle } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -45,6 +45,7 @@ export function InvoiceDetail({ id, base, canEdit }) {
   const { data, error, loading, reload } = useApiData(`/invoices/${id}`);
   const [paying, setPaying] = useState(false);
   const [voiding, setVoiding] = useState(false);
+  const [adjusting, setAdjusting] = useState(false);
   const [removing, setRemoving] = useState(null);
   const invoice = data?.invoice;
 
@@ -79,6 +80,11 @@ export function InvoiceDetail({ id, base, canEdit }) {
             {canEdit && isIssued && balance > 0 && (
               <Button size="sm" onClick={() => setPaying(true)}>
                 <Banknote className="h-4 w-4" /> Record payment
+              </Button>
+            )}
+            {canEdit && isIssued && (
+              <Button variant="outline" size="sm" onClick={() => setAdjusting(true)}>
+                <Scale className="h-4 w-4" /> Adjust to delivered
               </Button>
             )}
             {canEdit && isIssued && invoice.payments.length === 0 && (
@@ -183,10 +189,106 @@ export function InvoiceDetail({ id, base, canEdit }) {
               reload();
             }}
           />
+          <AdjustDialog open={adjusting} onOpenChange={setAdjusting} invoice={invoice} onDone={reload} />
           <DeletePaymentDialog invoiceId={invoice.id} payment={removing} onClose={() => setRemoving(null)} onDone={reload} />
         </>
       )}
     </div>
+  );
+}
+
+/**
+ * The invoice is issued at the quote price and ordered quantity. Terms allow
+ * the final quantity to differ by up to 15%, so this brings it to what was
+ * actually delivered (one row per line, at that line's unit price).
+ */
+function AdjustDialog({ open, onOpenChange, invoice, onDone }) {
+  const url = open ? `/invoices/${invoice.id}/adjustment` : null;
+  const { data, error, loading } = useApiData(url);
+  const [saving, setSaving] = useState(false);
+  const preview = data?.adjustment;
+  const rows = preview?.rows ?? [];
+  const hasChange = rows.some((r) => Number(r.difference) !== 0);
+
+  async function apply() {
+    setSaving(true);
+    try {
+      await api.post(`/invoices/${invoice.id}/adjustment`);
+      toast.success("Invoice adjusted to the delivered quantities");
+      onOpenChange(false);
+      onDone();
+    } catch (e) {
+      toast.error(getApiErrorMessage(e));
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={(v) => !saving && onOpenChange(v)}>
+      <DialogContent className="sm:max-w-2xl">
+        <DialogHeader>
+          <DialogTitle>Adjust {invoice.invoiceNo} to the delivered quantities</DialogTitle>
+          <DialogDescription>
+            Only bags on delivery notes marked delivered count. The unit prices stay as quoted. Doing this again replaces the earlier adjustment.
+          </DialogDescription>
+        </DialogHeader>
+        <ErrorBanner message={error} />
+        {loading && !preview ? (
+          <LoadingBlock text="Working it out…" />
+        ) : (
+          preview && (
+            <div className="space-y-3">
+              {preview.pendingNotes > 0 && (
+                <p className="rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm">
+                  {preview.pendingNotes} delivery note{preview.pendingNotes === 1 ? " is" : "s are"} still out for delivery and not counted yet.
+                </p>
+              )}
+              <div className="rounded-lg border overflow-x-auto">
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Line</TableHead>
+                      <TableHead className="text-right">Ordered</TableHead>
+                      <TableHead className="text-right">Delivered</TableHead>
+                      <TableHead className="text-right">Difference</TableHead>
+                      <TableHead className="text-right">Amount</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {rows.map((r) => (
+                      <TableRow key={r.orderLineId}>
+                        <TableCell>Line {r.lineNo}</TableCell>
+                        <TableCell className="text-right tabular-nums">{Number(r.ordered).toLocaleString("en-US")}</TableCell>
+                        <TableCell className="text-right tabular-nums">{Number(r.delivered).toLocaleString("en-US")}</TableCell>
+                        <TableCell className="text-right tabular-nums">{Number(r.difference).toLocaleString("en-US")}</TableCell>
+                        <TableCell className="text-right tabular-nums">
+                          {Number(r.amount) > 0 ? "+" : Number(r.amount) < 0 ? "−" : ""}
+                          {formatKwd(Math.abs(Number(r.amount)))}
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </div>
+              <p className="text-sm">
+                Total {formatKwd(preview.currentTotal)} → <span className="font-semibold tabular-nums">{formatKwd(preview.newTotal)}</span>
+                {Number(preview.amountPaid) > 0 && <span className="text-muted-foreground"> · {formatKwd(preview.amountPaid)} already paid</span>}
+              </p>
+            </div>
+          )
+        )}
+        <DialogFooter>
+          <Button variant="outline" onClick={() => onOpenChange(false)} disabled={saving}>
+            Cancel
+          </Button>
+          <Button onClick={apply} disabled={saving || loading || !preview || !hasChange}>
+            {saving && <Loader2 className="h-4 w-4 animate-spin" />}
+            {hasChange ? "Adjust invoice" : "Nothing to adjust"}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }
 

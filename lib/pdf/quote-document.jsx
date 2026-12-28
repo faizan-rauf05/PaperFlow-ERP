@@ -1,5 +1,6 @@
 import { Document, Page, View, Text, Image, StyleSheet, renderToBuffer } from "@react-pdf/renderer";
-import { bagSizeLabel, clicheSizeLabel } from "@/lib/order-labels";
+import { bagSizeLabel, clicheSizeLabel, handleLabel } from "@/lib/order-labels";
+import { QUOTE_INTRO } from "@/lib/terms";
 import { PdfBrand } from "@/lib/pdf/logo";
 import { TermsSection } from "@/lib/pdf/terms-section";
 
@@ -18,13 +19,15 @@ const styles = StyleSheet.create({
   table: { marginTop: 4, borderTop: "1px solid #ddd" },
   tableRow: { flexDirection: "row", borderBottom: "1px solid #eee", paddingVertical: 6 },
   tableHeaderRow: { flexDirection: "row", borderBottom: "1px solid #1a1a1a", paddingVertical: 4, fontWeight: 700 },
-  colNo: { width: "6%" },
-  colSize: { width: "24%" },
-  colQty: { width: "12%", textAlign: "right" },
-  colHandle: { width: "12%", textAlign: "center" },
-  colColors: { width: "12%", textAlign: "center" },
-  colPrice: { width: "17%", textAlign: "right" },
-  colTotal: { width: "17%", textAlign: "right" },
+  colNo: { width: "5%" },
+  colSize: { width: "22%" },
+  colQty: { width: "11%", textAlign: "right" },
+  colHandle: { width: "15%", textAlign: "center" },
+  colGsm: { width: "8%", textAlign: "center" },
+  colColors: { width: "9%", textAlign: "center" },
+  colPrice: { width: "15%", textAlign: "right" },
+  colTotal: { width: "15%", textAlign: "right" },
+  intro: { marginTop: 6, color: "#333", lineHeight: 1.4 },
   totalsBlock: { alignSelf: "flex-end", width: "45%", marginTop: 10 },
   totalsRow: { flexDirection: "row", justifyContent: "space-between", paddingVertical: 2 },
   grandTotalRow: { flexDirection: "row", justifyContent: "space-between", paddingTop: 6, marginTop: 4, borderTop: "1px solid #1a1a1a", fontWeight: 700, fontSize: 12 },
@@ -56,26 +59,36 @@ function quoteDate(date = new Date()) {
   return `${parts.day} ${parts.month} ${parts.year}`;
 }
 
+/** A line's price as the customer sees it: the approver's price when they set one, else the proposed one. */
+function lineAmount(line) {
+  return line.approvedLineTotal != null ? Number(line.approvedLineTotal) : line.lineTotal == null ? null : Number(line.lineTotal);
+}
+
+function lineUnitPrice(line) {
+  if (line.approvedLineTotal == null) return line.unitPrice;
+  const qty = Number(line.quantity || line.plannedQty || 0);
+  return qty > 0 ? Number(line.approvedLineTotal) / qty : null;
+}
+
 /**
- * Proposed total (sales rep's price) vs the total the approver signed off
- * on. A revised price is shown as a "Price adjustment" row so the line
- * items still add up to the final total.
+ * Quote totals from what the customer is shown: final line prices (any price
+ * set by the approver is already in them — never shown as a separate
+ * adjustment) plus cliché prices, less the discounts given (the order
+ * discount and any cliché discounts).
  */
 function quoteTotals(order, lines) {
-  const subtotal = Number(
-    order.subtotal ?? lines.reduce((sum, l) => sum + Number(l.lineTotal || 0) + Number(l.clicheCharge || 0), 0),
-  );
-  const discount = Number(order.discount || 0);
-  const proposed = Number(order.proposedTotal ?? order.total ?? subtotal - discount);
-  const final = order.approvedTotal != null ? Number(order.approvedTotal) : proposed;
-  const adjustment = Math.round((final - proposed) * 10000) / 10000;
-  return { subtotal, discount, adjustment, final };
+  const linesTotal = lines.reduce((sum, l) => sum + (lineAmount(l) ?? 0), 0);
+  const clichesTotal = lines.reduce((sum, l) => sum + Number(l.clicheCharge || 0), 0);
+  const subtotal = linesTotal + clichesTotal;
+  const discount =
+    Number(order.discount || 0) + lines.reduce((sum, l) => sum + (Number(l.clicheCharge) > 0 ? Number(l.clicheDiscount || 0) : 0), 0);
+  return { subtotal, discount, final: Math.max(subtotal - discount, 0) };
 }
 
 export function QuoteDocument({ order, approver }) {
   const lines = order.lines || [];
-  const { subtotal, discount, adjustment, final } = quoteTotals(order, lines);
-  // Clichés purchased for this order are billed at cost, one row each.
+  const { subtotal, discount, final } = quoteTotals(order, lines);
+  // Clichés purchased for this order are shown as one price per row (cost and profit are never itemised).
   const clicheRows = lines.filter((l) => Number(l.clicheCharge) > 0);
 
   return (
@@ -98,6 +111,7 @@ export function QuoteDocument({ order, approver }) {
           {order.customer?.address ? <Text style={styles.muted}>{order.customer.address}</Text> : null}
           {order.customer?.phone ? <Text style={styles.muted}>{order.customer.phone}</Text> : null}
           {order.customer?.email ? <Text style={styles.muted}>{order.customer.email}</Text> : null}
+          <Text style={styles.intro}>{QUOTE_INTRO}</Text>
         </View>
 
         <View style={styles.table}>
@@ -106,6 +120,7 @@ export function QuoteDocument({ order, approver }) {
             <Text style={styles.colSize}>Size (H × W × B)</Text>
             <Text style={styles.colQty}>Qty</Text>
             <Text style={styles.colHandle}>Handle</Text>
+            <Text style={styles.colGsm}>GSM</Text>
             <Text style={styles.colColors}>Colors</Text>
             <Text style={styles.colPrice}>Unit Price</Text>
             <Text style={styles.colTotal}>Total</Text>
@@ -115,10 +130,11 @@ export function QuoteDocument({ order, approver }) {
               <Text style={styles.colNo}>{line.lineNo}</Text>
               <Text style={styles.colSize}>{bagSizeLabel(line)}</Text>
               <Text style={styles.colQty}>{Number(line.quantity || line.plannedQty || 0).toLocaleString()}</Text>
-              <Text style={styles.colHandle}>{line.withHandle ? "Yes" : "No"}</Text>
+              <Text style={styles.colHandle}>{line.handleType === "NONE" ? "None" : handleLabel(line).replace(" handle", "")}</Text>
+              <Text style={styles.colGsm}>{line.paperGsm ?? "—"}</Text>
               <Text style={styles.colColors}>{line.colorCount ?? "—"}</Text>
-              <Text style={styles.colPrice}>{fmtUnitPrice(line.unitPrice)}</Text>
-              <Text style={styles.colTotal}>{line.lineTotal == null ? "—" : fmt(line.lineTotal)}</Text>
+              <Text style={styles.colPrice}>{fmtUnitPrice(lineUnitPrice(line))}</Text>
+              <Text style={styles.colTotal}>{lineAmount(line) == null ? "—" : fmt(lineAmount(line))}</Text>
             </View>
           ))}
           {clicheRows.map((line) => (
@@ -130,6 +146,7 @@ export function QuoteDocument({ order, approver }) {
               </Text>
               <Text style={styles.colQty}>1</Text>
               <Text style={styles.colHandle}>—</Text>
+              <Text style={styles.colGsm}>—</Text>
               <Text style={styles.colColors}>{line.cliche?.colorCount ?? "—"}</Text>
               <Text style={styles.colPrice}>{fmtUnitPrice(line.clicheCharge)}</Text>
               <Text style={styles.colTotal}>{fmt(line.clicheCharge)}</Text>
@@ -146,15 +163,6 @@ export function QuoteDocument({ order, approver }) {
             <View style={styles.totalsRow}>
               <Text>Discount</Text>
               <Text>-{fmt(discount)}</Text>
-            </View>
-          ) : null}
-          {adjustment ? (
-            <View style={styles.totalsRow}>
-              <Text>Price adjustment</Text>
-              <Text>
-                {adjustment > 0 ? "+" : "-"}
-                {fmt(Math.abs(adjustment))}
-              </Text>
             </View>
           ) : null}
           <View style={styles.grandTotalRow}>

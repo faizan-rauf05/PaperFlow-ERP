@@ -4,6 +4,8 @@ import Link from "next/link";
 import { FileDown, Plus, Receipt, Truck } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { INVOICEABLE_ORDER_STATUSES, formatKwd, formatQty } from "@/lib/billing";
+import { Badge } from "@/components/ui/badge";
+import { QUANTITY_LEVEL_META, formatPercent } from "@/lib/order-quantity";
 import { DeliveryStatusBadge, InvoiceStatusBadge, shortDate, useApiData } from "./shared";
 
 /**
@@ -22,6 +24,7 @@ export function OrderBillingSummary({ order, base, canCreateDelivery = false, ca
 function Summary({ orderId, base, canCreateDelivery, canCreateInvoice }) {
   const { data, error, loading } = useApiData(`/orders/${orderId}/billing`);
   const notes = data?.deliveryNotes ?? [];
+  const quantities = (data?.quantities ?? []).filter((q) => q.passed != null);
   const invoices = data?.invoices ?? [];
   const live = invoices.filter((i) => i.status === "ISSUED");
   const balance = live.reduce((s, i) => s + Number(i.total) - Number(i.amountPaid), 0);
@@ -77,7 +80,29 @@ function Summary({ orderId, base, canCreateDelivery, canCreateInvoice }) {
             </>
           )}
 
-          <div className={invoices.length > 0 ? "border-t pt-3" : undefined}>
+          {quantities.length > 0 && (
+            <div className={invoices.length > 0 ? "border-t pt-3" : undefined}>
+              <p className="mb-1 text-xs font-medium uppercase tracking-wide text-muted-foreground">Quantities (bags)</p>
+              <ul className="divide-y text-sm">
+                {quantities.map((q) => (
+                  <li key={q.lineId} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2">
+                    <span className="font-medium">Line {q.lineNo}</span>
+                    <span className="text-muted-foreground tabular-nums">
+                      ordered {formatQty(q.ordered)} · passed {formatQty(q.passed)} · delivered {formatQty(q.delivered)}
+                    </span>
+                    <span className="ml-auto flex items-center gap-2">
+                      <span className="tabular-nums text-muted-foreground">{formatPercent(q.percent)}</span>
+                      <Badge variant="outline" className={QUANTITY_LEVEL_META[q.level].className}>
+                        {QUANTITY_LEVEL_META[q.level].label}
+                      </Badge>
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+
+          <div className={invoices.length > 0 || quantities.length > 0 ? "border-t pt-3" : undefined}>
             <p className="mb-1 flex items-center gap-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">
               <Truck className="h-3.5 w-3.5" /> Deliveries
             </p>

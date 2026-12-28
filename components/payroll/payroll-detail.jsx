@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, BadgeCheck, CheckCircle2, Eye, Loader2, Pencil, Plus, RotateCcw, Trash2, Undo2, Wallet } from "lucide-react";
+import { ArrowLeft, BadgeCheck, CheckCircle2, Eye, FileSpreadsheet, Loader2, Pencil, Plus, RotateCcw, Trash2, Undo2, Wallet } from "lucide-react";
 import { toast } from "sonner";
 import {
   AlertDialog,
@@ -15,7 +15,6 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -25,16 +24,17 @@ import { Progress } from "@/components/ui/progress";
 import { SegmentedChoice } from "@/components/ui/segmented-choice";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { FilterChips } from "@/components/shared/list-controls";
 import { EmptyCard, ErrorBanner, LoadingBlock, PageHeading, ReloadButton, shortDate, useApiData } from "@/components/billing/shared";
 import api, { getApiErrorMessage } from "@/lib/api/client";
 import { formatKwd } from "@/lib/billing";
 import { businessDateString } from "@/lib/business-time";
-import { PAY_METHODS, fromFils, monthLabel, payMethodLabel, toFils } from "@/lib/payroll";
+import { PAY_METHODS, fromFils, monthLabel, toFils } from "@/lib/payroll";
 import { markManyPaidSchema, markPaidSchema } from "@/lib/validations/payroll";
 import { validateForm } from "@/lib/validations/form-utils";
 import { LineDialog } from "./line-dialog";
 import { PayrollStatusBadge } from "./payroll-list";
+import { StatusBadge } from "@/components/shared/status-badge";
 
 function Stat({ label, value, tone }) {
   return (
@@ -353,6 +353,11 @@ export function PayrollDetail({ id, base, canApprove }) {
                 <>
                   <PayrollStatusBadge status={run.status} paidCount={run.totals.paidCount} />
                   <ReloadButton onClick={reload} loading={loading} />
+                  <Button asChild variant="outline" size="sm">
+                    <a href={`/api/payroll/${run.id}/export`} download>
+                      <FileSpreadsheet className="h-4 w-4" /> Export Excel
+                    </a>
+                  </Button>
                   {isDraft && (
                     <>
                       <Button variant="outline" size="sm" onClick={() => setAdding(true)}>
@@ -423,20 +428,23 @@ export function PayrollDetail({ id, base, canApprove }) {
               <>
                 <div className="flex flex-wrap items-center gap-3">
                   {!isDraft && (
-                    <Tabs value={stateFilter} onValueChange={setStateFilter}>
-                      <TabsList>
-                        <TabsTrigger value="ALL">All ({lines.length})</TabsTrigger>
-                        <TabsTrigger value="UNPAID">Unpaid ({unpaidCount})</TabsTrigger>
-                        <TabsTrigger value="PAID">Paid ({paidCount})</TabsTrigger>
-                      </TabsList>
-                    </Tabs>
+                    <FilterChips
+                      value={stateFilter}
+                      onChange={setStateFilter}
+                      label="Payment status"
+                      options={[
+                        { value: "ALL", label: "All", count: lines.length },
+                        { value: "UNPAID", label: "Unpaid", count: unpaidCount },
+                        { value: "PAID", label: "Paid", count: paidCount },
+                      ]}
+                    />
                   )}
                   <Select value={methodFilter} onValueChange={setMethodFilter}>
                     <SelectTrigger className="w-44" aria-label="Paid by">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="ALL">All payment types</SelectItem>
+                      <SelectItem value="ALL">All salary payment types</SelectItem>
                       {PAY_METHODS.map((m) => (
                         <SelectItem key={m.value} value={m.value}>
                           {m.label}
@@ -458,7 +466,8 @@ export function PayrollDetail({ id, base, canApprove }) {
                         <TableHead className="text-right">Bonus</TableHead>
                         <TableHead className="text-right">Deductions</TableHead>
                         <TableHead className="text-right">Net pay</TableHead>
-                        <TableHead>Paid by</TableHead>
+                        <TableHead className="text-right">Bank transfer</TableHead>
+                        <TableHead className="text-right">Cash</TableHead>
                         {!isDraft && <TableHead>Payment</TableHead>}
                         <TableHead className="text-right">Actions</TableHead>
                       </TableRow>
@@ -481,17 +490,16 @@ export function PayrollDetail({ id, base, canApprove }) {
                           <TableCell className="text-right tabular-nums">{Number(l.bonusTotal) ? formatKwd(l.bonusTotal) : "—"}</TableCell>
                           <TableCell className="text-right tabular-nums">{Number(l.deductionTotal) ? `- ${formatKwd(l.deductionTotal)}` : "—"}</TableCell>
                           <TableCell className="text-right tabular-nums font-medium">{formatKwd(l.netPay)}</TableCell>
-                          <TableCell>{payMethodLabel(l.paymentMethod)}</TableCell>
+                          <TableCell className="text-right tabular-nums">{Number(l.bank) ? formatKwd(l.bank) : "—"}</TableCell>
+                          <TableCell className="text-right tabular-nums">{Number(l.cash) ? formatKwd(l.cash) : "—"}</TableCell>
                           {!isDraft && (
                             <TableCell>
                               {l.paidAt ? (
-                                <Badge variant="outline" className="bg-emerald-500/15 text-emerald-700 dark:text-emerald-300">
+                                <StatusBadge tone="success">
                                   <BadgeCheck className="h-3 w-3" /> Paid {shortDate(l.paidAt)}
-                                </Badge>
+                                </StatusBadge>
                               ) : (
-                                <Badge variant="outline" className="bg-amber-500/15 text-amber-800 dark:text-amber-300">
-                                  Unpaid
-                                </Badge>
+                                <StatusBadge tone="attention">Unpaid</StatusBadge>
                               )}
                             </TableCell>
                           )}
@@ -535,7 +543,9 @@ export function PayrollDetail({ id, base, canApprove }) {
                         <TableCell className="text-right tabular-nums">{formatKwd(run.totals.bonus)}</TableCell>
                         <TableCell className="text-right tabular-nums">{`- ${formatKwd(run.totals.deductions)}`}</TableCell>
                         <TableCell className="text-right tabular-nums font-semibold">{formatKwd(run.totals.net)}</TableCell>
-                        <TableCell colSpan={isDraft ? 2 : 3} />
+                        <TableCell className="text-right tabular-nums">{formatKwd(run.totals.bank)}</TableCell>
+                        <TableCell className="text-right tabular-nums">{formatKwd(run.totals.cash)}</TableCell>
+                        <TableCell colSpan={isDraft ? 1 : 2} />
                       </TableRow>
                     </TableFooter>
                   </Table>

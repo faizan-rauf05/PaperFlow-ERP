@@ -111,6 +111,8 @@ const blankForm = (materialType = "") => ({
   receivedAt: today(),
   batchNo: "",
   batchDate: "",
+  supplierInvoiceNo: "",
+  supplierInvoiceDate: "",
   costAmount: "",
   costCurrency: "KWD",
   costEntryBasis: "PER_PACK",
@@ -142,6 +144,8 @@ function receiptToForm(r) {
     receivedAt: ymd(r.receivedAt),
     batchNo: r.batchNo || "",
     batchDate: ymd(r.batchDate),
+    supplierInvoiceNo: r.supplierInvoiceNo || "",
+    supplierInvoiceDate: ymd(r.supplierInvoiceDate),
     costAmount: num(r.costAmount),
     costCurrency: r.costCurrency,
     costEntryBasis: r.costEntryBasis,
@@ -663,7 +667,7 @@ export function ReceiveStockForm({ role, receipt = null, preset = null }) {
         </Button>
         <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
           <div>
-            <h1 className="text-2xl font-bold">
+            <h1 className="text-page-title">
               {isEdit ? "Edit Receipt" : "Receive Stock"}
             </h1>
             <p className="text-sm text-muted-foreground">
@@ -908,6 +912,19 @@ export function ReceiveStockForm({ role, receipt = null, preset = null }) {
                 onChange={(v) => patch("location", v)}
               />
             </FormField>
+
+            <TextField
+              label="Supplier Invoice No."
+              required={false}
+              placeholder="Optional — from the delivery paperwork"
+              {...bind("supplierInvoiceNo")}
+            />
+            <TextField
+              label="Supplier Invoice Date"
+              type="date"
+              required={false}
+              {...bind("supplierInvoiceDate")}
+            />
 
             {!isPaper && (
               <>

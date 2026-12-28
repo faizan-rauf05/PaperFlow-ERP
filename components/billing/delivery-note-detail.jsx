@@ -12,7 +12,7 @@ import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, Table
 import { ProofPhotosInput } from "@/components/inventory/proof-photos-input";
 import api, { getApiErrorMessage } from "@/lib/api/client";
 import { formatQty } from "@/lib/billing";
-import { bagSizeLabel } from "@/lib/order-labels";
+import { bagSizeLabel, handleLabel } from "@/lib/order-labels";
 import { businessDateString } from "@/lib/business-time";
 import { markDeliveredSchema } from "@/lib/validations/billing";
 import { validateForm } from "@/lib/validations/form-utils";
@@ -113,7 +113,7 @@ export function DeliveryNoteDetail({ id, base, canEdit }) {
                   Line {l.orderLine.lineNo} · {bagSizeLabel(l.orderLine)}
                   <span className="text-caption">
                     {" "}
-                    · {l.orderLine.withHandle ? "with handle" : "no handle"} ·{" "}
+                    · {handleLabel(l.orderLine).toLowerCase()} ·{" "}
                     {l.orderLine.colorCount > 0 ? `${l.orderLine.colorCount} colors` : "plain"}
                   </span>
                 </TableCell>

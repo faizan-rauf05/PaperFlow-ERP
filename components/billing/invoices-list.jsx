@@ -1,12 +1,15 @@
 "use client";
 
+import { PaginationBar } from "@/components/shared/pagination-bar";
+import { useClientPaging, usePaging } from "@/hooks/use-page-size";
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Receipt, Search } from "lucide-react";
+import { Receipt } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { FilterChips, ListToolbar, ViewTabs } from "@/components/shared/list-controls";
+import { SearchInput } from "@/components/shared/search-input";
+import { useDebounced } from "@/hooks/use-debounced";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { formatKwd } from "@/lib/billing";
 import {
@@ -20,7 +23,7 @@ import {
   useApiData,
 } from "./shared";
 
-const INVOICE_TABS = [
+const INVOICE_STATES = [
   { value: "open", label: "Unpaid" },
   { value: "overdue", label: "Overdue" },
   { value: "paid", label: "Paid" },
@@ -28,53 +31,42 @@ const INVOICE_TABS = [
   { value: "all", label: "All" },
 ];
 
+const VIEWS = [
+  { value: "ready", label: "To invoice" },
+  { value: "invoices", label: "Invoices" },
+];
+
 /**
  * Invoices for one role's dashboard. With `canEdit` there's also a
- * "To invoice" tab: approved orders that have no invoice yet.
+ * "To invoice" view: approved orders that have no invoice yet.
+ * `?tab=` opens a view or an invoice state (ready, open, overdue, paid, void, all).
  */
 export function InvoicesList({ base, canEdit }) {
   const searchParams = useSearchParams();
-  const tabs = canEdit ? [{ value: "ready", label: "To invoice" }, ...INVOICE_TABS] : INVOICE_TABS;
-  const initialTab = tabs.some((t) => t.value === searchParams.get("tab")) ? searchParams.get("tab") : canEdit ? "ready" : "open";
-  const [tab, setTab] = useState(initialTab);
+  const linked = searchParams.get("tab");
+  const linkedState = INVOICE_STATES.some((t) => t.value === linked) ? linked : null;
+  const [view, setView] = useState(canEdit && (linked === "ready" || !linkedState) ? "ready" : "invoices");
+  const [state, setState] = useState(linkedState ?? "open");
   const [searchInput, setSearchInput] = useState("");
-  const [search, setSearch] = useState("");
+  const search = useDebounced(searchInput.trim());
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-center gap-3">
-        <Tabs value={tab} onValueChange={setTab}>
-          <TabsList className="flex-wrap h-auto">
-            {tabs.map((t) => (
-              <TabsTrigger key={t.value} value={t.value}>
-                {t.label}
-              </TabsTrigger>
-            ))}
-          </TabsList>
-        </Tabs>
-        <form
-          className="relative ml-auto w-full sm:w-72"
-          onSubmit={(e) => {
-            e.preventDefault();
-            setSearch(searchInput.trim());
-          }}
-        >
-          <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
-          <Input
-            value={searchInput}
-            onChange={(e) => setSearchInput(e.target.value)}
-            onBlur={() => setSearch(searchInput.trim())}
-            placeholder="Invoice, order or customer…"
-            className="pl-8"
-            aria-label="Search invoices"
-          />
-        </form>
-      </div>
+    <div className="space-y-4">
+      {canEdit && <ViewTabs value={view} onChange={setView} options={VIEWS} label="Invoices view" />}
+      <ListToolbar>
+        {view === "invoices" && <FilterChips value={state} onChange={setState} options={INVOICE_STATES} label="Invoice status" />}
+        <SearchInput
+          value={searchInput}
+          onChange={setSearchInput}
+          placeholder={view === "ready" ? "Search orders by order # or customer…" : "Search invoices by invoice #, order # or customer…"}
+          label={view === "ready" ? "Search orders to invoice" : "Search invoices"}
+        />
+      </ListToolbar>
 
-      {tab === "ready" ? (
+      {view === "ready" ? (
         <OrdersToInvoice base={base} search={search} />
       ) : (
-        <InvoiceTable base={base} state={tab} search={search} />
+        <InvoiceTable base={base} state={state} search={search} />
       )}
     </div>
   );
@@ -98,17 +90,19 @@ function InvoiceTable({ base, state, search }) {
   const params = new URLSearchParams();
   if (state !== "all") params.set("state", state);
   if (search) params.set("search", search);
+  const { page, setPage, pageSize, setPageSize } = usePaging(`${state}|${search}`);
+  params.set("page", page);
+  params.set("pageSize", pageSize);
   const { data, error, loading, reload } = useApiData(`/invoices?${params}`);
   const invoices = data?.invoices ?? [];
-  const outstanding = invoices
-    .filter((i) => i.status === "ISSUED")
-    .reduce((sum, i) => sum + Number(i.total) - Number(i.amountPaid), 0);
+  const pagination = data?.pagination;
+  const outstanding = data?.outstanding ?? 0;
 
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-sm text-muted-foreground">
-          {invoices.length} invoice{invoices.length === 1 ? "" : "s"}
+          {pagination?.total ?? 0} invoice{pagination?.total === 1 ? "" : "s"}
           {outstanding > 0 && (
             <>
               {" "}
@@ -163,6 +157,7 @@ function InvoiceTable({ base, state, search }) {
           </Table>
         </div>
       )}
+      {pagination && <PaginationBar {...pagination} loading={loading} onPage={setPage} onPageSize={setPageSize} />}
     </div>
   );
 }
@@ -171,7 +166,7 @@ function OrdersToInvoice({ base, search }) {
   const params = new URLSearchParams();
   if (search) params.set("search", search);
   const { data, error, loading, reload } = useApiData(`/invoices/invoiceable-orders?${params}`);
-  const orders = data?.orders ?? [];
+  const { rows: orders, bar } = useClientPaging(data?.orders ?? [], search);
 
   return (
     <div className="space-y-3">
@@ -182,7 +177,7 @@ function OrdersToInvoice({ base, search }) {
       <ErrorBanner message={error} />
       {loading && !data ? (
         <LoadingBlock text="Loading orders…" />
-      ) : orders.length === 0 ? (
+      ) : (data?.orders ?? []).length === 0 ? (
         <EmptyCard text={search ? "No orders match your search." : "Every approved order has an invoice."} />
       ) : (
         <div className="rounded-lg border bg-card overflow-x-auto">
@@ -216,6 +211,7 @@ function OrdersToInvoice({ base, search }) {
           </Table>
         </div>
       )}
+      <PaginationBar {...bar} />
     </div>
   );
 }

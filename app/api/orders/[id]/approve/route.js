@@ -24,7 +24,7 @@ export async function POST(request, { params }) {
     const updatedOrder = await reviewOrderApproval({
       orderId: id,
       action: body.action,
-      approvedTotal: body.approvedTotal,
+      lineTotals: body.lineTotals && typeof body.lineTotals === "object" ? body.lineTotals : {},
       remarks: body.remarks,
       reviewedById: managerId,
       materialSources: body.materialSources && typeof body.materialSources === "object" ? body.materialSources : {},

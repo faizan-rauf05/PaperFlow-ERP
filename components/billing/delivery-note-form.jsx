@@ -13,7 +13,7 @@ import { SearchableSelect } from "@/components/ui/searchable-select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import api, { getApiErrorMessage } from "@/lib/api/client";
 import { formatQty } from "@/lib/billing";
-import { bagSizeLabel } from "@/lib/order-labels";
+import { bagSizeLabel, handleLabel } from "@/lib/order-labels";
 import { deliveryNoteSchema } from "@/lib/validations/billing";
 import { validateForm } from "@/lib/validations/form-utils";
 import { EmptyCard, ErrorBanner, LoadingBlock, PageHeading, useApiData } from "./shared";
@@ -157,7 +157,7 @@ export function DeliveryNoteForm({ base }) {
                               Line {l.lineNo} · {bagSizeLabel(l)}
                             </p>
                             <p className="text-caption">
-                              {l.withHandle ? "With handle" : "No handle"} · {l.colorCount > 0 ? `${l.colorCount} colors` : "Plain"}
+                              {handleLabel(l)} · {l.colorCount > 0 ? `${l.colorCount} colors` : "Plain"}
                               {!l.isPacked && " · not packed yet"}
                             </p>
                           </TableCell>

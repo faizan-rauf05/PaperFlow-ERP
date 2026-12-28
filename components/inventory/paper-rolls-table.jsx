@@ -1,10 +1,13 @@
 "use client";
 
+import { PaginationBar } from "@/components/shared/pagination-bar";
+import { useClientPaging } from "@/hooks/use-page-size";
 import { useMemo, useState } from "react";
-import { ArrowLeftRight, Loader2, Search, X } from "lucide-react";
+import { ArrowLeftRight, Loader2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Input } from "@/components/ui/input";
+import { ListToolbar } from "@/components/shared/list-controls";
+import { SearchInput } from "@/components/shared/search-input";
 import {
   Select,
   SelectContent,
@@ -36,7 +39,7 @@ const STATUS_OPTIONS = [
 ];
 
 const LOCATION_OPTIONS = [
-  { value: "ALL", label: "Any location" },
+  { value: "ALL", label: "All locations" },
   { value: "WAREHOUSE", label: "In warehouse" },
   { value: "FACTORY", label: "In factory" },
 ];
@@ -140,6 +143,7 @@ export function PaperRollsTable({ rolls, loading, config, onOpen, onMove, onAdju
   }, [baseFiltered, filters.group, sort]);
 
   const selectedRolls = rolls.filter((r) => selected.has(r.id));
+  const { rows: pageRolls, bar } = useClientPaging(visible, `${JSON.stringify(filters)}|${sort.key}|${sort.dir}`);
   const allVisibleSelected = visible.length > 0 && visible.every((r) => selected.has(r.id));
   const toggleAll = () =>
     setSelected((prev) => {
@@ -163,16 +167,12 @@ export function PaperRollsTable({ rolls, loading, config, onOpen, onMove, onAdju
 
   return (
     <div className="space-y-3">
-      <div className="flex flex-wrap items-center gap-2">
-        <div className="relative w-full sm:w-56">
-          <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-          <Input value={filters.search} onChange={(e) => setFilter("search", e.target.value)} placeholder="Barcode or supplier…" className="pl-9" />
-        </div>
-        <FilterSelect value={filters.paperType} onChange={(v) => setFilter("paperType", v)} options={[{ value: "ALL", label: "Any type" }, ...PAPER_TYPES]} />
-        <FilterSelect value={filters.paperColor} onChange={(v) => setFilter("paperColor", v)} options={[{ value: "ALL", label: "Any color" }, ...PAPER_COLORS]} />
-        <FilterSelect value={String(filters.width)} onChange={(v) => setFilter("width", v)} options={[{ value: "ALL", label: "Any width" }, ...options.width.map((w) => ({ value: w, label: `${w} cm` }))]} />
-        <FilterSelect value={String(filters.gsm)} onChange={(v) => setFilter("gsm", v)} options={[{ value: "ALL", label: "Any GSM" }, ...options.gsm.map((g) => ({ value: g, label: `${g} gsm` }))]} />
-        <FilterSelect value={filters.supplier} onChange={(v) => setFilter("supplier", v)} options={[{ value: "ALL", label: "Any supplier" }, ...options.supplier.map((s) => ({ value: s, label: s }))]} />
+      <ListToolbar>
+        <FilterSelect value={filters.paperType} onChange={(v) => setFilter("paperType", v)} options={[{ value: "ALL", label: "All types" }, ...PAPER_TYPES]} />
+        <FilterSelect value={filters.paperColor} onChange={(v) => setFilter("paperColor", v)} options={[{ value: "ALL", label: "All colors" }, ...PAPER_COLORS]} />
+        <FilterSelect value={String(filters.width)} onChange={(v) => setFilter("width", v)} options={[{ value: "ALL", label: "All widths" }, ...options.width.map((w) => ({ value: w, label: `${w} cm` }))]} />
+        <FilterSelect value={String(filters.gsm)} onChange={(v) => setFilter("gsm", v)} options={[{ value: "ALL", label: "All GSM" }, ...options.gsm.map((g) => ({ value: g, label: `${g} gsm` }))]} />
+        <FilterSelect value={filters.supplier} onChange={(v) => setFilter("supplier", v)} options={[{ value: "ALL", label: "All suppliers" }, ...options.supplier.map((s) => ({ value: s, label: s }))]} />
         <FilterSelect value={filters.location} onChange={(v) => setFilter("location", v)} options={LOCATION_OPTIONS} />
         <FilterSelect value={filters.status} onChange={(v) => setFilter("status", v)} options={STATUS_OPTIONS} />
         {filtersActive && (
@@ -180,7 +180,8 @@ export function PaperRollsTable({ rolls, loading, config, onOpen, onMove, onAdju
             <X className="h-4 w-4" /> Clear filters
           </Button>
         )}
-      </div>
+        <SearchInput value={filters.search} onChange={(v) => setFilter("search", v)} placeholder="Search paper rolls by barcode or supplier…" label="Search paper rolls" />
+      </ListToolbar>
 
       {groups.length > 0 && (
         <div className="flex flex-wrap gap-2">
@@ -206,14 +207,14 @@ export function PaperRollsTable({ rolls, loading, config, onOpen, onMove, onAdju
         </div>
       )}
 
-      {selected.size > 0 && (
+      {!config.readOnly && selected.size > 0 && (
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-primary/40 bg-primary/5 px-4 py-2">
           <span className="text-sm font-medium">{selected.size} roll{selected.size === 1 ? "" : "s"} selected</span>
           <div className="flex flex-wrap gap-2">
             <Button size="sm" onClick={() => onMove(selectedRolls, "WAREHOUSE", () => setSelected(new Set()))}>
               <ArrowLeftRight className="h-4 w-4" /> Move to factory
             </Button>
-            <Button size="sm" variant="secondary" className="border" onClick={() => onMove(selectedRolls, "FACTORY", () => setSelected(new Set()))}>
+            <Button size="sm" variant="outline" onClick={() => onMove(selectedRolls, "FACTORY", () => setSelected(new Set()))}>
               <ArrowLeftRight className="h-4 w-4" /> Return to warehouse
             </Button>
             <Button size="sm" variant="ghost" onClick={() => setSelected(new Set())}>
@@ -228,7 +229,7 @@ export function PaperRollsTable({ rolls, loading, config, onOpen, onMove, onAdju
           <thead className="border-b bg-muted/40 text-left text-xs font-medium text-muted-foreground">
             <tr>
               <th className="w-10 px-4 py-2.5">
-                <Checkbox checked={allVisibleSelected} onCheckedChange={toggleAll} aria-label="Select all shown rolls" />
+                {!config.readOnly && <Checkbox checked={allVisibleSelected} onCheckedChange={toggleAll} aria-label="Select all shown rolls" />}
               </th>
               {header("Barcode", "barCode")}
               {header("Paper", "paper")}
@@ -257,7 +258,7 @@ export function PaperRollsTable({ rolls, loading, config, onOpen, onMove, onAdju
                 </td>
               </tr>
             ) : (
-              visible.map((r) => {
+              pageRolls.map((r) => {
                 const status = rollStatus(r);
                 return (
                   <tr
@@ -266,7 +267,7 @@ export function PaperRollsTable({ rolls, loading, config, onOpen, onMove, onAdju
                     className={cn("cursor-pointer border-b last:border-b-0 hover:bg-muted/30", selected.has(r.id) && "bg-primary/5")}
                   >
                     <td className="px-4 py-2" onClick={(e) => e.stopPropagation()}>
-                      <Checkbox checked={selected.has(r.id)} onCheckedChange={() => toggleOne(r.id)} aria-label={`Select roll ${r.barCode}`} />
+                      {!config.readOnly && <Checkbox checked={selected.has(r.id)} onCheckedChange={() => toggleOne(r.id)} aria-label={`Select roll ${r.barCode}`} />}
                     </td>
                     <td className="px-4 py-2 font-mono text-xs">{r.barCode}</td>
                     <td className="whitespace-nowrap px-4 py-2">
@@ -313,6 +314,7 @@ export function PaperRollsTable({ rolls, loading, config, onOpen, onMove, onAdju
           </tbody>
         </table>
       </div>
+      <PaginationBar {...bar} />
       {!loading && visible.length > 0 && (
         <p className="text-xs text-muted-foreground">
           {visible.length} roll{visible.length === 1 ? "" : "s"} · {formatQuantity(visible.reduce((s, r) => s + r.stock.total, 0), "METER")} remaining

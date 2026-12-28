@@ -135,7 +135,7 @@ export function OrderRowActions({ order, onUpdated }) {
               Back
             </Button>
             <Button variant="destructive" disabled={cancelling} onClick={submitCancel}>
-              {cancelling && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
+              {cancelling && <Loader2 className="h-4 w-4 animate-spin" />}
               Confirm Cancellation
             </Button>
           </DialogFooter>

@@ -1,11 +1,12 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { requireAdminOrManager } from "@/lib/apiAuth";
+import { requireAdminOrManager, requireRoles } from "@/lib/apiAuth";
+import { resolveCustomerSalesRep } from "@/lib/services/customer.service";
 import { serializeModel } from "@/lib/serialize";
 
 export async function PUT(request, { params }) {
   try {
-    const authResult = await requireAdminOrManager();
+    const authResult = await requireRoles(["ADMIN", "MANAGER", "FINANCE"]);
     if (authResult.error) {
       return NextResponse.json(authResult.error.body, {
         status: authResult.error.status,
@@ -21,9 +22,16 @@ export async function PUT(request, { params }) {
     if (body.address !== undefined) data.address = body.address?.trim() || null;
     if (body.notes !== undefined) data.notes = body.notes?.trim() || null;
 
-    const customer = await prisma.customer.update({ where: { id }, data });
+    if (body.salesRepId !== undefined) data.salesRepId = (await resolveCustomerSalesRep(body.salesRepId))?.id ?? null;
+
+    const customer = await prisma.customer.update({
+      where: { id },
+      data,
+      include: { salesRep: { select: { id: true, name: true } } },
+    });
     return NextResponse.json({ customer: serializeModel(customer) });
   } catch (error) {
+    if (error.status === 400) return NextResponse.json({ error: error.message }, { status: 400 });
     console.error("PUT /api/customers/[id] error:", error);
     return NextResponse.json(
       { error: "Internal server error" },

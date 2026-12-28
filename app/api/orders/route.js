@@ -5,6 +5,14 @@ import { createSalesOrder } from "@/lib/services/order-workflow.service";
 import { salesOrderSchema } from "@/lib/validations/sales-order";
 import { canSeeCost, withoutOrderMaterialCost } from "@/lib/api/cost-visibility";
 import { serializeModel } from "@/lib/serialize";
+import { pageInfo, readPaging, wantsPaging } from "@/lib/pagination";
+
+/** The three list views: archived hides an order whatever its status. */
+const VIEW_WHERE = {
+  active: { isArchived: false, status: { not: "CANCELLED" } },
+  cancelled: { isArchived: false, status: "CANCELLED" },
+  archived: { isArchived: true },
+};
 
 export async function GET(request) {
   try {
@@ -25,11 +33,37 @@ export async function GET(request) {
 
     // If logged in user is SALES role, optionally limit or include their orders unless admin/manager
     const user = authResult.session.user;
-    if (user.role === "SALES" && !salesRepId && !status) {
+    if (user.role === "SALES" && !salesRepId) {
       where.OR = [{ salesRepId: user.id }, { salesRep: user.name }];
     }
 
-    const orders = await prisma.productionOrder.findMany({
+    // Optional list filters: ?view=active|cancelled|archived and ?q= (order no., customer, sales rep).
+    const view = searchParams.get("view");
+    const q = searchParams.get("q")?.trim();
+    const and = [];
+    if (VIEW_WHERE[view]) and.push(VIEW_WHERE[view]);
+    if (q) {
+      and.push({
+        OR: [
+          { orderNo: { contains: q, mode: "insensitive" } },
+          { customer: { name: { contains: q, mode: "insensitive" } } },
+          { salesRep: { contains: q, mode: "insensitive" } },
+          { salesRepUser: { name: { contains: q, mode: "insensitive" } } },
+        ],
+      });
+    }
+    if (and.length) where.AND = and;
+
+    // With ?page= the list comes one page at a time; without it, the full list as before.
+    const paging = wantsPaging(searchParams) ? readPaging(searchParams) : null;
+
+    // Headline counts for the list pages' cards: every live order, whatever page or filter is showing.
+    const countWhere = { ...where, isArchived: false };
+    delete countWhere.status;
+    delete countWhere.AND;
+
+    const [orders, total, statusCounts] = await Promise.all([
+      prisma.productionOrder.findMany({
       where,
       include: {
         customer: true,
@@ -53,20 +87,31 @@ export async function GET(request) {
         },
         quoteApprovals: {
           orderBy: { generatedAt: "desc" },
-          take: 1,
           include: {
             sentBy: { select: { id: true, name: true, email: true } },
             markedBy: { select: { id: true, name: true, email: true } },
           },
         },
       },
-      orderBy: { createdAt: "desc" },
-    });
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+      ...(paging ? { skip: paging.skip, take: paging.take } : {}),
+    }),
+      paging ? prisma.productionOrder.count({ where }) : Promise.resolve(null),
+      paging ? prisma.productionOrder.groupBy({ by: ["status"], where: countWhere, _count: { _all: true } }) : Promise.resolve(null),
+    ]);
 
     // Material cost is Admin/Manager-only (same rule as /api/materials).
     const ordersOut = canSeeCost(user.role) ? orders : orders.map(withoutOrderMaterialCost);
 
-    return NextResponse.json({ orders: serializeModel(ordersOut) });
+    return NextResponse.json({
+      orders: serializeModel(ordersOut),
+      ...(paging
+        ? {
+            pagination: pageInfo(total, paging),
+            counts: Object.fromEntries(statusCounts.map((r) => [r.status, r._count._all])),
+          }
+        : {}),
+    });
   } catch (error) {
     console.error("GET /api/orders error:", error);
     return NextResponse.json({ error: "Internal server error" }, { status: 500 });
@@ -99,7 +144,7 @@ export async function POST(request) {
     console.error("POST /api/orders error:", error);
     return NextResponse.json(
       { error: error.message || "Failed to create order" },
-      { status: 400 },
+      { status: error.status || 400 },
     );
   }
 }
